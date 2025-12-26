@@ -983,6 +983,72 @@ Provide comprehensive market research including pricing insights in Pakistani Ru
     }
   });
 
+  // ============== Competitor Sourcing Route ==============
+  app.post("/api/competitor-sourcing", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { query, platform, priceMin, priceMax } = req.body;
+
+      if (!query || typeof query !== "string") {
+        return res.status(400).json({ error: "Search query is required" });
+      }
+
+      const systemPrompt = `You are an expert e-commerce product researcher specializing in the Pakistani market. Generate realistic competitor product listings that would be found on Pakistani e-commerce platforms.
+
+You must respond in valid JSON format with these exact fields:
+- searchQuery (string): The product being searched
+- totalResults (number): Total number of listings found (between 8-25)
+- priceRange (object with min, max, average as numbers): Price range in PKR
+- products (array of 6-10 product objects, each with):
+  - title (string): Product listing title (realistic, include specs)
+  - price (number): Current price in PKR
+  - originalPrice (number or null): Original price if discounted
+  - platform (string): One of "Daraz", "OLX", "Telemart", "Czone", "Mega"
+  - seller (string): Seller/store name (realistic Pakistani business names)
+  - rating (number 1-5 or null): Product rating
+  - reviews (number or null): Number of reviews
+  - link (string): Realistic product URL for that platform
+  - inStock (boolean): Availability status
+  - features (array of 2-4 strings): Key product features/specs
+- marketInsights (string): 2-3 sentences about the market situation for this product
+- pricingStrategy (string): 2-3 sentences with pricing recommendations based on competition
+
+Generate realistic Pakistani prices in PKR. Use authentic-sounding Pakistani seller names. Vary the platforms and prices realistically.`;
+
+      let userPrompt = `Find competitor listings for: "${query}"`;
+      if (platform && platform !== "all") {
+        userPrompt += `\nFocus on platform: ${platform}`;
+      }
+      if (priceMin) {
+        userPrompt += `\nMinimum price: Rs. ${priceMin}`;
+      }
+      if (priceMax) {
+        userPrompt += `\nMaximum price: Rs. ${priceMax}`;
+      }
+      userPrompt += `\n\nGenerate realistic competitor listings from Pakistani e-commerce platforms like Daraz.pk, OLX Pakistan, Telemart.pk, Czone.pk, and Mega.pk. Include realistic prices in PKR, seller names, and product details.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4.1-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 3000,
+      });
+
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+        throw new Error("No response from AI");
+      }
+
+      const result = JSON.parse(content);
+      res.json(result);
+    } catch (error) {
+      console.error("Competitor sourcing error:", error);
+      res.status(500).json({ error: "Failed to fetch competitor listings" });
+    }
+  });
+
   // ============== Settings Routes ==============
   app.get("/api/settings", async (req: Request, res: Response) => {
     try {
