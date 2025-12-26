@@ -8,6 +8,9 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AlertTriangle, X, Ban } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import BotStatus from "@/pages/bot-status";
@@ -25,6 +28,76 @@ interface AuthUser {
   username: string;
   role: string;
   plan: string;
+  subscriptionStartedAt: string | null;
+  planExpiresAt: string | null;
+  isRestricted: boolean;
+  restrictionReason: string | null;
+}
+
+function SubscriptionBanner({ user }: { user: AuthUser }) {
+  const [dismissed, setDismissed] = useState(false);
+
+  if (dismissed) return null;
+
+  // Check if user is restricted
+  if (user.isRestricted) {
+    return (
+      <div className="bg-destructive/10 border-b border-destructive/30 px-4 py-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Ban className="h-5 w-5 text-destructive" />
+            <div>
+              <p className="font-medium text-destructive">Account Restricted</p>
+              <p className="text-sm text-muted-foreground">
+                {user.restrictionReason || "Your account has been restricted. Please contact support."}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Check subscription expiry
+  if (!user.planExpiresAt || user.plan === "free") return null;
+
+  const expiresAt = new Date(user.planExpiresAt);
+  const now = new Date();
+  const daysUntilExpiry = Math.ceil((expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+
+  // Show banner for grace period (3 days or less) or expired
+  if (daysUntilExpiry > 3) return null;
+
+  const isExpired = daysUntilExpiry < 0;
+
+  return (
+    <div className={`${isExpired ? 'bg-destructive/10 border-destructive/30' : 'bg-amber-500/10 border-amber-500/30'} border-b px-4 py-3`}>
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <AlertTriangle className={`h-5 w-5 ${isExpired ? 'text-destructive' : 'text-amber-600'}`} />
+          <div>
+            <p className={`font-medium ${isExpired ? 'text-destructive' : 'text-amber-700 dark:text-amber-500'}`}>
+              {isExpired ? 'Subscription Expired' : `Subscription Expiring Soon`}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {isExpired 
+                ? 'Your subscription has expired. Please renew to continue using premium features.'
+                : `Your subscription expires in ${daysUntilExpiry} day${daysUntilExpiry !== 1 ? 's' : ''}. Renew now to avoid interruption.`
+              }
+            </p>
+          </div>
+        </div>
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          onClick={() => setDismissed(true)}
+          className="shrink-0"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function Router({ user }: { user: AuthUser }) {
@@ -72,6 +145,7 @@ function AuthenticatedApp({ user }: { user: AuthUser }) {
             </div>
             <ThemeToggle />
           </header>
+          <SubscriptionBanner user={user} />
           <main className="flex-1 overflow-auto p-6 bg-background">
             <div className="max-w-7xl mx-auto">
               <Router user={user} />

@@ -280,16 +280,36 @@ export async function registerRoutes(
   app.patch("/api/users/:id", requireAdmin, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const { username, password, role, plan, isActive } = req.body;
+      const { 
+        username, 
+        password, 
+        role, 
+        plan, 
+        isActive,
+        subscriptionStartedAt,
+        planExpiresAt,
+        isRestricted,
+        restrictionReason
+      } = req.body;
       
       const updateData: Record<string, unknown> = {};
       if (username) updateData.username = username;
       if (role) updateData.role = role;
-      if (plan) updateData.plan = plan;
+      if (plan !== undefined) updateData.plan = plan;
       if (typeof isActive === "boolean") updateData.isActive = isActive;
       if (password) {
         updateData.password = await bcrypt.hash(password, 10);
       }
+      // Subscription fields
+      if (subscriptionStartedAt !== undefined) {
+        updateData.subscriptionStartedAt = subscriptionStartedAt ? new Date(subscriptionStartedAt) : null;
+      }
+      if (planExpiresAt !== undefined) {
+        updateData.planExpiresAt = planExpiresAt ? new Date(planExpiresAt) : null;
+      }
+      // Restriction fields
+      if (typeof isRestricted === "boolean") updateData.isRestricted = isRestricted;
+      if (restrictionReason !== undefined) updateData.restrictionReason = restrictionReason;
 
       const updated = await storage.updateUser(id, updateData as any);
       if (!updated) {
@@ -1005,7 +1025,7 @@ Current language preference: ${language === "ur" ? "Urdu" : "English"}`;
       const aiResponse = response.choices[0]?.message?.content || "I apologize, but I couldn't process your request.";
 
       // Update bot state
-      botState.status = "active";
+      botState.status = "online";
       botState.lastActivity = new Date().toISOString();
       botState.messagesProcessed++;
 

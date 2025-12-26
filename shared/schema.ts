@@ -4,6 +4,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Users table
+// Plans: free, premium, free_trial_3day, free_trial_1week
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
@@ -11,6 +12,12 @@ export const users = pgTable("users", {
   role: text("role").notNull().default("user"),
   plan: text("plan").notNull().default("free"),
   isActive: boolean("is_active").notNull().default(true),
+  // Subscription management
+  subscriptionStartedAt: timestamp("subscription_started_at"),
+  planExpiresAt: timestamp("plan_expires_at"),
+  // Admin restrictions
+  isRestricted: boolean("is_restricted").notNull().default(false),
+  restrictionReason: text("restriction_reason"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
