@@ -1,12 +1,12 @@
 # WhatsApp Bot Panel
 
 ## Overview
-A comprehensive WhatsApp Bot management panel for businesses. The system provides:
+A comprehensive WhatsApp Bot management panel for businesses in Pakistan. The system provides:
 - **Authentication System**: Login with role-based access (admin/user) and plans (free/premium)
 - **Per-User Bot Configuration**: Each user can set up and configure their own WhatsApp bot
-- **AI-Powered Responses**: Customizable AI assistant with multilingual support (English & Urdu)
-- **Product Catalog Management**: Full CRUD with bulk CSV/TXT import
-- **Real-Time Bot Monitoring**: Status tracking, error handling, restart capabilities
+- **AI-Powered Responses**: Customizable AI assistant with full multilingual support (English, Urdu Roman, Urdu Native script)
+- **Product Catalog Management**: Full CRUD with bulk CSV/TXT import and local image uploads
+- **Real-Time Bot Monitoring**: WebSocket-powered live status with on/off toggle (online, offline, typing, processing, error, not_configured)
 - **Analytics Dashboard**: Performance metrics and reporting
 
 ## Branding
@@ -59,7 +59,7 @@ A comprehensive WhatsApp Bot management panel for businesses. The system provide
 - AI response customization (language, style, instructions)
 
 ### AI Response Settings
-- Response Language: English, Urdu (Roman script), or Auto-detect both
+- Response Language: English, Urdu (Roman Script), Urdu (Native Script), or Auto-detect all
 - Response Style: Friendly, Professional, or Helpful
 - Custom welcome message for new conversations
 - Custom instructions to refine AI behavior
@@ -67,6 +67,7 @@ A comprehensive WhatsApp Bot management panel for businesses. The system provide
 
 ### Product Management
 - Full CRUD operations for products
+- Local image upload support (up to 10MB per image)
 - Categories: Gaming PCs, Processors, Graphics Cards, Memory, Storage, etc.
 - Specifications as key-value pairs
 - Tags for search optimization
@@ -79,10 +80,11 @@ A comprehensive WhatsApp Bot management panel for businesses. The system provide
 - Error reporting per row
 
 ### Bot Status Panel
-- Real-time status display (Active/Idle/Error)
+- Real-time status via WebSocket (online, offline, typing, processing, error, not_configured)
+- Bot on/off toggle with configuration validation
 - One-click restart functionality
 - Activity logs with timestamps
-- Performance metrics (uptime, messages processed)
+- Performance metrics (uptime, messages processed, active chats)
 
 ### Analytics
 - Daily/Weekly/Monthly reports
@@ -118,10 +120,17 @@ A comprehensive WhatsApp Bot management panel for businesses. The system provide
 ### Products
 - `GET/POST/PATCH/DELETE /api/products` - Product CRUD
 
-### Other
-- `GET /api/bot/status` - Get bot status
+### Bot Control
+- `GET /api/bot/status` - Get bot status (real-time via WebSocket at /ws)
+- `POST /api/bot/toggle` - Turn bot on/off
 - `POST /api/bot/restart` - Restart bot
 - `GET /api/bot/logs` - Activity logs
+
+### Image Upload
+- `POST /api/upload` - Upload image (multipart form-data, max 10MB)
+- `DELETE /api/upload/:filename` - Delete uploaded image
+
+### Other
 - `GET /api/conversations` - Chat history
 - `GET /api/analytics` - Analytics data
 - `GET/PUT /api/settings` - Bot settings
