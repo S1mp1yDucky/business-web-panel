@@ -294,5 +294,22 @@ export const insertAdminStatusSchema = createInsertSchema(adminStatus).omit({
 export type InsertAdminStatus = z.infer<typeof insertAdminStatusSchema>;
 export type AdminStatus = typeof adminStatus.$inferSelect;
 
+// Categories table (per-user)
+export const categories = pgTable("categories", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCategorySchema = createInsertSchema(categories).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCategory = z.infer<typeof insertCategorySchema>;
+export type Category = typeof categories.$inferSelect;
+
 // Export chat schema for AI integration
 export * from "./models/chat";

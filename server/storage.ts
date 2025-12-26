@@ -15,6 +15,7 @@ import {
   supportThreads,
   supportMessages,
   adminStatus,
+  categories,
   type User,
   type InsertUser,
   type Product,
@@ -43,6 +44,8 @@ import {
   type InsertSupportMessage,
   type AdminStatus,
   type InsertAdminStatus,
+  type Category,
+  type InsertCategory,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -104,6 +107,12 @@ export interface IStorage {
   // Admin status
   getAdminStatus(): Promise<AdminStatus | undefined>;
   updateAdminStatus(adminId: string, isOnline: boolean): Promise<AdminStatus>;
+  // Categories
+  getCategoriesByUser(userId: string): Promise<Category[]>;
+  getCategory(id: number): Promise<Category | undefined>;
+  createCategory(category: InsertCategory): Promise<Category>;
+  updateCategory(id: number, data: Partial<InsertCategory>): Promise<Category | undefined>;
+  deleteCategory(id: number): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -395,6 +404,31 @@ export class DatabaseStorage implements IStorage {
     }
     const [newStatus] = await db.insert(adminStatus).values({ adminId, isOnline, lastSeenAt: new Date() }).returning();
     return newStatus;
+  }
+
+  // Category methods
+  async getCategoriesByUser(userId: string): Promise<Category[]> {
+    return db.select().from(categories).where(eq(categories.userId, userId)).orderBy(categories.name);
+  }
+
+  async getCategory(id: number): Promise<Category | undefined> {
+    const [category] = await db.select().from(categories).where(eq(categories.id, id));
+    return category;
+  }
+
+  async createCategory(category: InsertCategory): Promise<Category> {
+    const [newCategory] = await db.insert(categories).values(category).returning();
+    return newCategory;
+  }
+
+  async updateCategory(id: number, data: Partial<InsertCategory>): Promise<Category | undefined> {
+    const [updated] = await db.update(categories).set(data).where(eq(categories.id, id)).returning();
+    return updated;
+  }
+
+  async deleteCategory(id: number): Promise<boolean> {
+    const result = await db.delete(categories).where(eq(categories.id, id));
+    return (result.rowCount ?? 0) > 0;
   }
 }
 
