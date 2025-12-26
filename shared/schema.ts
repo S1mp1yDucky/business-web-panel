@@ -240,5 +240,59 @@ export const insertAdminContactSchema = createInsertSchema(adminContacts).omit({
 export type InsertAdminContact = z.infer<typeof insertAdminContactSchema>;
 export type AdminContact = typeof adminContacts.$inferSelect;
 
+// Support threads for live chat with admin
+export const supportThreads = pgTable("support_threads", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  subject: text("subject"),
+  status: text("status").notNull().default("open"), // open, closed
+  userEmail: text("user_email"),
+  userWhatsApp: text("user_whatsapp"),
+  lastMessageAt: timestamp("last_message_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertSupportThreadSchema = createInsertSchema(supportThreads).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertSupportThread = z.infer<typeof insertSupportThreadSchema>;
+export type SupportThread = typeof supportThreads.$inferSelect;
+
+// Support messages
+export const supportMessages = pgTable("support_messages", {
+  id: serial("id").primaryKey(),
+  threadId: integer("thread_id").notNull(),
+  senderId: varchar("sender_id").notNull(),
+  senderRole: text("sender_role").notNull(), // user, admin
+  content: text("content").notNull(),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertSupportMessageSchema = createInsertSchema(supportMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertSupportMessage = z.infer<typeof insertSupportMessageSchema>;
+export type SupportMessage = typeof supportMessages.$inferSelect;
+
+// Admin online status tracking
+export const adminStatus = pgTable("admin_status", {
+  id: serial("id").primaryKey(),
+  adminId: varchar("admin_id").notNull().unique(),
+  isOnline: boolean("is_online").notNull().default(false),
+  lastSeenAt: timestamp("last_seen_at").defaultNow().notNull(),
+});
+
+export const insertAdminStatusSchema = createInsertSchema(adminStatus).omit({
+  id: true,
+});
+
+export type InsertAdminStatus = z.infer<typeof insertAdminStatusSchema>;
+export type AdminStatus = typeof adminStatus.$inferSelect;
+
 // Export chat schema for AI integration
 export * from "./models/chat";

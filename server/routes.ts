@@ -61,6 +61,15 @@ function broadcastBotStatus() {
   });
 }
 
+function broadcastSupportUpdate(update: { type: string; data: unknown }) {
+  const message = JSON.stringify({ category: "support", type: update.type, data: update.data });
+  wsClients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(message);
+    }
+  });
+}
+
 function updateBotState(updates: Partial<typeof botState>) {
   Object.assign(botState, updates, { lastActivity: new Date().toISOString() });
   broadcastBotStatus();
@@ -982,6 +991,220 @@ Generated: ${new Date().toLocaleString()}`;
     } catch (error) {
       console.error("Admin contact delete error:", error);
       res.status(500).json({ error: "Failed to delete admin contact" });
+    }
+  });
+
+  // ============== Support Chat Routes ==============
+  // Get admin online status
+  app.get("/api/support/admin-status", async (req: Request, res: Response) => {
+    try {
+      const status = await storage.getAdminStatus();
+      res.json({ isOnline: status?.isOnline ?? false, lastSeenAt: status?.lastSeenAt });
+    } catch (error) {
+      console.error("Admin status error:", error);
+      res.status(500).json({ error: "Failed to fetch admin status" });
+    }
+  });
+
+  // Update admin online status (admin only)
+  app.post("/api/support/admin-status", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const { isOnline } = req.body;
+      const status = await storage.updateAdminStatus(req.session.userId!, isOnline);
+      // Broadcast to WebSocket clients
+      broadcastSupportUpdate({ type: "admin_status", data: { isOnline, lastSeenAt: status.lastSeenAt } });
+      res.json(status);
+    } catch (error) {
+      console.error("Admin status update error:", error);
+      res.status(500).json({ error: "Failed to update admin status" });
+    }
+  });
+
+  // Get user's support threads
+  app.get("/api/support/threads", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const isAdmin = req.session.role === "admin";
+      const threads = isAdmin 
+        ? await storage.getAllSupportThreads()
+        : await storage.getSupportThreadsByUser(req.session.userId!);
+      
+      // For admin, also get user info and unread counts
+      const threadsWithInfo = await Promise.all(threads.map(async (thread) => {
+        const user = await storage.getUser(thread.userId);
+        const messages = await storage.getSupportMessages(thread.id);
+        const unreadCount = messages.filter(m => 
+          m.senderRole !== (isAdmin ? 'admin' : 'user') && !m.isRead
+        ).length;
+        return {
+          ...thread,
+          username: user?.username,
+          unreadCount,
+          lastMessage: messages[messages.length - 1]?.content?.substring(0, 50),
+        };
+      }));
+      
+      res.json(threadsWithInfo);
+    } catch (error) {
+      console.error("Support threads error:", error);
+      res.status(500).json({ error: "Failed to fetch support threads" });
+    }
+  });
+
+  // Create new support thread
+  app.post("/api/support/threads", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { subject, userEmail, userWhatsApp, message } = req.body;
+      
+      // Check for existing open thread
+      const existingThreads = await storage.getSupportThreadsByUser(req.session.userId!);
+      const openThread = existingThreads.find(t => t.status === "open");
+      
+      if (openThread) {
+        // Add message to existing thread
+        const newMessage = await storage.createSupportMessage({
+          threadId: openThread.id,
+          senderId: req.session.userId!,
+          senderRole: "user",
+          content: message,
+          isRead: false,
+        });
+        broadcastSupportUpdate({ type: "new_message", data: { threadId: openThread.id, message: newMessage } });
+        return res.json({ thread: openThread, message: newMessage });
+      }
+
+      // Create new thread
+      const thread = await storage.createSupportThread({
+        userId: req.session.userId!,
+        subject: subject || "Support Request",
+        status: "open",
+        userEmail,
+        userWhatsApp,
+      });
+
+      // Create initial message
+      const newMessage = await storage.createSupportMessage({
+        threadId: thread.id,
+        senderId: req.session.userId!,
+        senderRole: "user",
+        content: message,
+        isRead: false,
+      });
+
+      broadcastSupportUpdate({ type: "new_thread", data: thread });
+      res.status(201).json({ thread, message: newMessage });
+    } catch (error) {
+      console.error("Create support thread error:", error);
+      res.status(500).json({ error: "Failed to create support thread" });
+    }
+  });
+
+  // Get messages for a thread
+  app.get("/api/support/threads/:id/messages", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const threadId = parseInt(req.params.id);
+      const thread = await storage.getSupportThread(threadId);
+      
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+
+      // Users can only access their own threads
+      if (req.session.role !== "admin" && thread.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const messages = await storage.getSupportMessages(threadId);
+      
+      // Mark messages as read
+      const role = req.session.role === "admin" ? "admin" : "user";
+      await storage.markMessagesAsRead(threadId, role);
+
+      res.json(messages);
+    } catch (error) {
+      console.error("Support messages error:", error);
+      res.status(500).json({ error: "Failed to fetch messages" });
+    }
+  });
+
+  // Send a message
+  app.post("/api/support/threads/:id/messages", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const threadId = parseInt(req.params.id);
+      const { content } = req.body;
+      const thread = await storage.getSupportThread(threadId);
+      
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+
+      // Users can only message in their own threads
+      if (req.session.role !== "admin" && thread.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const isAdmin = req.session.role === "admin";
+      const message = await storage.createSupportMessage({
+        threadId,
+        senderId: req.session.userId!,
+        senderRole: isAdmin ? "admin" : "user",
+        content,
+        isRead: false,
+      });
+
+      broadcastSupportUpdate({ type: "new_message", data: { threadId, message } });
+
+      // If admin is replying, send notifications if enabled
+      if (isAdmin && thread.userWhatsApp) {
+        // In production: send WhatsApp notification
+        console.log(`[Support Notification] WhatsApp to ${thread.userWhatsApp}: Admin replied to your support request`);
+      }
+      if (isAdmin && thread.userEmail) {
+        // In production: send email notification
+        console.log(`[Support Notification] Email to ${thread.userEmail}: Admin replied to your support request`);
+      }
+
+      res.status(201).json(message);
+    } catch (error) {
+      console.error("Send support message error:", error);
+      res.status(500).json({ error: "Failed to send message" });
+    }
+  });
+
+  // Close a thread (admin only)
+  app.patch("/api/support/threads/:id/close", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const threadId = parseInt(req.params.id);
+      const thread = await storage.updateSupportThread(threadId, { status: "closed" });
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+      broadcastSupportUpdate({ type: "thread_closed", data: { threadId } });
+      res.json(thread);
+    } catch (error) {
+      console.error("Close thread error:", error);
+      res.status(500).json({ error: "Failed to close thread" });
+    }
+  });
+
+  // Get unread count for current user
+  app.get("/api/support/unread", requireAuth, async (req: Request, res: Response) => {
+    try {
+      if (req.session.role === "admin") {
+        // For admin, count all unread messages from users
+        const threads = await storage.getAllSupportThreads();
+        let count = 0;
+        for (const thread of threads) {
+          const messages = await storage.getSupportMessages(thread.id);
+          count += messages.filter(m => m.senderRole === "user" && !m.isRead).length;
+        }
+        res.json({ count });
+      } else {
+        const count = await storage.getUnreadMessageCount(req.session.userId!);
+        res.json({ count });
+      }
+    } catch (error) {
+      console.error("Unread count error:", error);
+      res.status(500).json({ error: "Failed to get unread count" });
     }
   });
 

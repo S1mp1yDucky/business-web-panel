@@ -12,6 +12,9 @@ import {
   botSettings,
   adminContacts,
   botConfig,
+  supportThreads,
+  supportMessages,
+  adminStatus,
   type User,
   type InsertUser,
   type Product,
@@ -34,6 +37,12 @@ import {
   type InsertAdminContact,
   type BotConfig,
   type InsertBotConfig,
+  type SupportThread,
+  type InsertSupportThread,
+  type SupportMessage,
+  type InsertSupportMessage,
+  type AdminStatus,
+  type InsertAdminStatus,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -82,6 +91,19 @@ export interface IStorage {
   getAdminContact(id: number): Promise<AdminContact | undefined>;
   createAdminContact(contact: InsertAdminContact): Promise<AdminContact>;
   deleteAdminContact(id: number): Promise<boolean>;
+  // Support chat
+  getAllSupportThreads(): Promise<SupportThread[]>;
+  getSupportThreadsByUser(userId: string): Promise<SupportThread[]>;
+  getSupportThread(id: number): Promise<SupportThread | undefined>;
+  createSupportThread(thread: InsertSupportThread): Promise<SupportThread>;
+  updateSupportThread(id: number, data: Partial<InsertSupportThread>): Promise<SupportThread | undefined>;
+  getSupportMessages(threadId: number): Promise<SupportMessage[]>;
+  createSupportMessage(message: InsertSupportMessage): Promise<SupportMessage>;
+  markMessagesAsRead(threadId: number, role: string): Promise<void>;
+  getUnreadMessageCount(userId: string): Promise<number>;
+  // Admin status
+  getAdminStatus(): Promise<AdminStatus | undefined>;
+  updateAdminStatus(adminId: string, isOnline: boolean): Promise<AdminStatus>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -299,6 +321,80 @@ export class DatabaseStorage implements IStorage {
   async deleteAdminContact(id: number): Promise<boolean> {
     const result = await db.delete(adminContacts).where(eq(adminContacts.id, id));
     return (result.rowCount ?? 0) > 0;
+  }
+
+  // Support chat methods
+  async getAllSupportThreads(): Promise<SupportThread[]> {
+    return db.select().from(supportThreads).orderBy(desc(supportThreads.lastMessageAt));
+  }
+
+  async getSupportThreadsByUser(userId: string): Promise<SupportThread[]> {
+    return db.select().from(supportThreads).where(eq(supportThreads.userId, userId)).orderBy(desc(supportThreads.lastMessageAt));
+  }
+
+  async getSupportThread(id: number): Promise<SupportThread | undefined> {
+    const [thread] = await db.select().from(supportThreads).where(eq(supportThreads.id, id));
+    return thread;
+  }
+
+  async createSupportThread(thread: InsertSupportThread): Promise<SupportThread> {
+    const [newThread] = await db.insert(supportThreads).values(thread).returning();
+    return newThread;
+  }
+
+  async updateSupportThread(id: number, data: Partial<InsertSupportThread>): Promise<SupportThread | undefined> {
+    const [updated] = await db.update(supportThreads).set(data).where(eq(supportThreads.id, id)).returning();
+    return updated;
+  }
+
+  async getSupportMessages(threadId: number): Promise<SupportMessage[]> {
+    return db.select().from(supportMessages).where(eq(supportMessages.threadId, threadId)).orderBy(supportMessages.createdAt);
+  }
+
+  async createSupportMessage(message: InsertSupportMessage): Promise<SupportMessage> {
+    const [newMessage] = await db.insert(supportMessages).values(message).returning();
+    // Update thread's lastMessageAt
+    await db.update(supportThreads).set({ lastMessageAt: new Date() }).where(eq(supportThreads.id, message.threadId));
+    return newMessage;
+  }
+
+  async markMessagesAsRead(threadId: number, role: string): Promise<void> {
+    // Mark messages from the other role as read
+    const targetRole = role === 'admin' ? 'user' : 'admin';
+    await db.update(supportMessages)
+      .set({ isRead: true })
+      .where(and(eq(supportMessages.threadId, threadId), eq(supportMessages.senderRole, targetRole)));
+  }
+
+  async getUnreadMessageCount(userId: string): Promise<number> {
+    // Get unread messages for this user (messages from admin that user hasn't read)
+    const threads = await this.getSupportThreadsByUser(userId);
+    let count = 0;
+    for (const thread of threads) {
+      const messages = await db.select().from(supportMessages)
+        .where(and(eq(supportMessages.threadId, thread.id), eq(supportMessages.senderRole, 'admin'), eq(supportMessages.isRead, false)));
+      count += messages.length;
+    }
+    return count;
+  }
+
+  // Admin status methods
+  async getAdminStatus(): Promise<AdminStatus | undefined> {
+    const [status] = await db.select().from(adminStatus).limit(1);
+    return status;
+  }
+
+  async updateAdminStatus(adminId: string, isOnline: boolean): Promise<AdminStatus> {
+    const existing = await db.select().from(adminStatus).where(eq(adminStatus.adminId, adminId));
+    if (existing.length > 0) {
+      const [updated] = await db.update(adminStatus)
+        .set({ isOnline, lastSeenAt: new Date() })
+        .where(eq(adminStatus.adminId, adminId))
+        .returning();
+      return updated;
+    }
+    const [newStatus] = await db.insert(adminStatus).values({ adminId, isOnline, lastSeenAt: new Date() }).returning();
+    return newStatus;
   }
 }
 

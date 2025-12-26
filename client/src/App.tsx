@@ -22,6 +22,8 @@ import Conversations from "@/pages/conversations";
 import Login from "@/pages/login";
 import Users from "@/pages/users";
 import BotConfiguration from "@/pages/bot-config";
+import SupportChat from "@/pages/support-chat";
+import AdminInbox from "@/pages/admin-inbox";
 
 interface AuthUser {
   id: string;
@@ -111,8 +113,12 @@ function Router({ user }: { user: AuthUser }) {
       <Route path="/settings" component={Settings} />
       <Route path="/conversations" component={Conversations} />
       <Route path="/bot-config" component={BotConfiguration} />
+      <Route path="/support" component={SupportChat} />
       {user.role === "admin" && (
-        <Route path="/users" component={Users} />
+        <>
+          <Route path="/users" component={Users} />
+          <Route path="/admin-inbox" component={AdminInbox} />
+        </>
       )}
       <Route component={NotFound} />
     </Switch>

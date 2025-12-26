@@ -13,6 +13,8 @@ import {
   LogOut,
   Crown,
   Shield,
+  HelpCircle,
+  Inbox,
 } from "lucide-react";
 import {
   Sidebar,
@@ -77,6 +79,11 @@ const settingsItems = [
     url: "/settings",
     icon: Settings,
   },
+  {
+    title: "Support",
+    url: "/support",
+    icon: HelpCircle,
+  },
 ];
 
 const adminItems = [
@@ -84,6 +91,11 @@ const adminItems = [
     title: "User Management",
     url: "/users",
     icon: Users,
+  },
+  {
+    title: "Support Inbox",
+    url: "/admin-inbox",
+    icon: Inbox,
   },
 ];
 
