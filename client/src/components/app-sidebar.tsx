@@ -17,6 +17,7 @@ import {
   Inbox,
   FolderOpen,
   TrendingUp,
+  FileText,
 } from "lucide-react";
 import {
   Sidebar,
@@ -62,6 +63,11 @@ const managementItems = [
     title: "Categories",
     url: "/categories",
     icon: FolderOpen,
+  },
+  {
+    title: "Invoices",
+    url: "/invoices",
+    icon: FileText,
   },
   {
     title: "Market Research",

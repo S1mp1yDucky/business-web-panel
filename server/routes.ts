@@ -136,6 +136,55 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+async function requireActiveSubscription(req: Request, res: Response, next: NextFunction) {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  
+  // Fetch fresh user data to check subscription status
+  const user = await storage.getUser(req.session.userId);
+  if (!user) {
+    return res.status(401).json({ error: "User not found" });
+  }
+  
+  // Check if user is restricted
+  if (user.isRestricted) {
+    return res.status(403).json({ 
+      error: "Account restricted", 
+      reason: user.restrictionReason || "Your account has been restricted. Please contact support."
+    });
+  }
+  
+  // Admin always has access
+  if (user.role === "admin") {
+    return next();
+  }
+  
+  // Free plan users don't have bot access
+  if (user.plan === "free") {
+    return res.status(403).json({ 
+      error: "Subscription required",
+      message: "Please upgrade to a premium plan or start a free trial to use bot features."
+    });
+  }
+  
+  // Check if subscription has expired
+  if (user.planExpiresAt) {
+    const expiresAt = new Date(user.planExpiresAt);
+    if (expiresAt < new Date()) {
+      // Auto-downgrade expired users to free
+      await storage.updateUser(user.id, { plan: "free", planExpiresAt: null });
+      req.session.plan = "free";
+      return res.status(403).json({ 
+        error: "Subscription expired",
+        message: "Your subscription has expired. Please renew to continue using bot features."
+      });
+    }
+  }
+  
+  next();
+}
+
 function requirePremium(req: Request, res: Response, next: NextFunction) {
   if (!req.session?.userId) {
     return res.status(401).json({ error: "Unauthorized" });
@@ -408,6 +457,346 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Update bot config error:", error);
       res.status(500).json({ error: "Failed to update bot configuration" });
+    }
+  });
+
+  // WhatsApp API Test Connection
+  app.post("/api/bot-config/test-connection", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.session.userId!;
+      const config = await storage.getBotConfigByUserId(userId);
+      
+      if (!config || !config.accessToken || !config.whatsappPhoneNumberId) {
+        return res.status(400).json({ 
+          success: false, 
+          error: "WhatsApp credentials not configured",
+          message: "Please save your Phone Number ID and Access Token first."
+        });
+      }
+
+      // Test connection to WhatsApp Cloud API
+      const phoneNumberId = config.whatsappPhoneNumberId;
+      const accessToken = config.accessToken;
+      
+      try {
+        const response = await fetch(
+          `https://graph.facebook.com/v18.0/${phoneNumberId}`,
+          {
+            method: "GET",
+            headers: {
+              "Authorization": `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          return res.json({
+            success: true,
+            message: "Connection successful! Your WhatsApp Business API is properly configured.",
+            details: {
+              displayPhoneNumber: data.display_phone_number,
+              verifiedName: data.verified_name,
+              qualityRating: data.quality_rating,
+              status: data.status || "connected",
+            }
+          });
+        } else {
+          const errorData = await response.json();
+          const errorMessage = errorData.error?.message || "Unknown error";
+          const errorCode = errorData.error?.code || response.status;
+          
+          return res.json({
+            success: false,
+            error: `API Error (${errorCode})`,
+            message: errorMessage,
+            suggestion: errorCode === 190 
+              ? "Your access token may be invalid or expired. Please generate a new token from Meta Business Suite."
+              : errorCode === 100
+              ? "Invalid Phone Number ID. Please check your configuration."
+              : "Please verify your credentials in the Meta Business Suite."
+          });
+        }
+      } catch (fetchError) {
+        return res.json({
+          success: false,
+          error: "Connection failed",
+          message: "Unable to reach WhatsApp Cloud API. Please check your internet connection.",
+        });
+      }
+    } catch (error) {
+      console.error("Test connection error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: "Server error",
+        message: "Failed to test connection. Please try again."
+      });
+    }
+  });
+
+  // ============== Invoice Routes ==============
+  app.get("/api/invoices", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.session.userId!;
+      const role = req.session.role;
+      
+      // Admin can see all invoices, users only see their own
+      const allInvoices = role === "admin" 
+        ? await storage.getAllInvoices()
+        : await storage.getInvoicesByUser(userId);
+      
+      res.json(allInvoices);
+    } catch (error) {
+      console.error("Get invoices error:", error);
+      res.status(500).json({ error: "Failed to fetch invoices" });
+    }
+  });
+
+  app.get("/api/invoices/next-number", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const nextNumber = await storage.getNextInvoiceNumber();
+      res.json({ invoiceNumber: nextNumber });
+    } catch (error) {
+      console.error("Get next invoice number error:", error);
+      res.status(500).json({ error: "Failed to generate invoice number" });
+    }
+  });
+
+  app.get("/api/invoices/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const invoice = await storage.getInvoice(id);
+      
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      // Check access - admin can view all, users only their own
+      if (req.session.role !== "admin" && invoice.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      res.json(invoice);
+    } catch (error) {
+      console.error("Get invoice error:", error);
+      res.status(500).json({ error: "Failed to fetch invoice" });
+    }
+  });
+
+  app.post("/api/invoices", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.session.userId!;
+      const { 
+        customerName, 
+        customerPhone, 
+        customerEmail, 
+        customerAddress,
+        items,
+        taxRate,
+        discount,
+        dueDate,
+        notes,
+        status
+      } = req.body;
+
+      if (!items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Invoice must have at least one item" });
+      }
+
+      // Calculate totals
+      const subtotal = items.reduce((sum: number, item: { quantity: number; unitPrice: string }) => {
+        return sum + (item.quantity * parseFloat(item.unitPrice));
+      }, 0);
+      
+      const taxRateNum = parseFloat(taxRate || "0");
+      const taxAmount = subtotal * (taxRateNum / 100);
+      const discountNum = parseFloat(discount || "0");
+      const totalAmount = subtotal + taxAmount - discountNum;
+
+      // Format items with totals
+      const formattedItems = items.map((item: { description: string; quantity: number; unitPrice: string }) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        total: (item.quantity * parseFloat(item.unitPrice)).toFixed(2),
+      }));
+
+      const invoiceNumber = await storage.getNextInvoiceNumber();
+      
+      const invoice = await storage.createInvoice({
+        invoiceNumber,
+        userId,
+        customerName,
+        customerPhone,
+        customerEmail,
+        customerAddress,
+        items: formattedItems,
+        subtotal: subtotal.toFixed(2),
+        taxRate: taxRateNum.toFixed(2),
+        taxAmount: taxAmount.toFixed(2),
+        discount: discountNum.toFixed(2),
+        totalAmount: totalAmount.toFixed(2),
+        status: status || "draft",
+        dueDate: dueDate ? new Date(dueDate) : null,
+        notes,
+        createdBy: userId,
+      } as any);
+
+      res.status(201).json(invoice);
+    } catch (error) {
+      console.error("Create invoice error:", error);
+      res.status(500).json({ error: "Failed to create invoice" });
+    }
+  });
+
+  app.patch("/api/invoices/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const invoice = await storage.getInvoice(id);
+      
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      // Check access
+      if (req.session.role !== "admin" && invoice.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const { 
+        customerName, 
+        customerPhone, 
+        customerEmail, 
+        customerAddress,
+        items,
+        taxRate,
+        discount,
+        dueDate,
+        notes,
+        status,
+        paidAt
+      } = req.body;
+
+      const updateData: Record<string, unknown> = {};
+      
+      if (customerName !== undefined) updateData.customerName = customerName;
+      if (customerPhone !== undefined) updateData.customerPhone = customerPhone;
+      if (customerEmail !== undefined) updateData.customerEmail = customerEmail;
+      if (customerAddress !== undefined) updateData.customerAddress = customerAddress;
+      if (notes !== undefined) updateData.notes = notes;
+      if (status !== undefined) updateData.status = status;
+      if (dueDate !== undefined) updateData.dueDate = dueDate ? new Date(dueDate) : null;
+      if (paidAt !== undefined) updateData.paidAt = paidAt ? new Date(paidAt) : null;
+      
+      // Recalculate if items changed
+      if (items && Array.isArray(items)) {
+        const subtotal = items.reduce((sum: number, item: { quantity: number; unitPrice: string }) => {
+          return sum + (item.quantity * parseFloat(item.unitPrice));
+        }, 0);
+        
+        const taxRateNum = parseFloat(taxRate ?? invoice.taxRate ?? "0");
+        const taxAmount = subtotal * (taxRateNum / 100);
+        const discountNum = parseFloat(discount ?? invoice.discount ?? "0");
+        const totalAmount = subtotal + taxAmount - discountNum;
+
+        const formattedItems = items.map((item: { description: string; quantity: number; unitPrice: string }) => ({
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: (item.quantity * parseFloat(item.unitPrice)).toFixed(2),
+        }));
+
+        updateData.items = formattedItems;
+        updateData.subtotal = subtotal.toFixed(2);
+        updateData.taxRate = taxRateNum.toFixed(2);
+        updateData.taxAmount = taxAmount.toFixed(2);
+        updateData.discount = discountNum.toFixed(2);
+        updateData.totalAmount = totalAmount.toFixed(2);
+      }
+
+      const updated = await storage.updateInvoice(id, updateData as any);
+      res.json(updated);
+    } catch (error) {
+      console.error("Update invoice error:", error);
+      res.status(500).json({ error: "Failed to update invoice" });
+    }
+  });
+
+  app.delete("/api/invoices/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const invoice = await storage.getInvoice(id);
+      
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      // Only admin or invoice owner can delete
+      if (req.session.role !== "admin" && invoice.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const deleted = await storage.deleteInvoice(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Delete invoice error:", error);
+      res.status(500).json({ error: "Failed to delete invoice" });
+    }
+  });
+
+  // Auto-generate invoice for subscription
+  app.post("/api/invoices/generate-subscription", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const { userId, plan, amount, months } = req.body;
+      
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      const planLabels: Record<string, string> = {
+        premium: "Premium Subscription",
+        free_trial_3day: "Free Trial (3 Days)",
+        free_trial_1week: "Free Trial (1 Week)",
+      };
+
+      const invoiceNumber = await storage.getNextInvoiceNumber();
+      const dueDate = new Date();
+      dueDate.setDate(dueDate.getDate() + 7); // Due in 7 days
+
+      const items = [{
+        description: `${planLabels[plan] || plan} - ${months || 1} Month(s)`,
+        quantity: months || 1,
+        unitPrice: amount || "5000",
+        total: ((months || 1) * parseFloat(amount || "5000")).toFixed(2),
+      }];
+
+      const subtotal = parseFloat(items[0].total);
+      
+      const invoice = await storage.createInvoice({
+        invoiceNumber,
+        userId,
+        customerName: user.username,
+        items,
+        subtotal: subtotal.toFixed(2),
+        taxRate: "0",
+        taxAmount: "0",
+        discount: "0",
+        totalAmount: subtotal.toFixed(2),
+        status: "sent",
+        dueDate,
+        notes: `Subscription invoice for ${user.username}`,
+        createdBy: req.session.userId!,
+      } as any);
+
+      res.status(201).json(invoice);
+    } catch (error) {
+      console.error("Generate subscription invoice error:", error);
+      res.status(500).json({ error: "Failed to generate subscription invoice" });
     }
   });
 

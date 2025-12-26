@@ -26,6 +26,7 @@ import SupportChat from "@/pages/support-chat";
 import AdminInbox from "@/pages/admin-inbox";
 import Categories from "@/pages/categories";
 import MarketResearch from "@/pages/market-research";
+import Invoices from "@/pages/invoices";
 
 interface AuthUser {
   id: string;
@@ -111,6 +112,7 @@ function Router({ user }: { user: AuthUser }) {
       <Route path="/bot-status" component={BotStatus} />
       <Route path="/products" component={Products} />
       <Route path="/categories" component={Categories} />
+      <Route path="/invoices" component={Invoices} />
       <Route path="/market-research" component={MarketResearch} />
       <Route path="/import" component={Import} />
       <Route path="/analytics" component={Analytics} />

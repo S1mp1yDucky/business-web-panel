@@ -16,6 +16,7 @@ import {
   supportMessages,
   adminStatus,
   categories,
+  invoices,
   type User,
   type InsertUser,
   type Product,
@@ -46,6 +47,8 @@ import {
   type InsertAdminStatus,
   type Category,
   type InsertCategory,
+  type Invoice,
+  type InsertInvoice,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -113,6 +116,15 @@ export interface IStorage {
   createCategory(category: InsertCategory): Promise<Category>;
   updateCategoryByUser(userId: string, id: number, data: Partial<InsertCategory>): Promise<Category | undefined>;
   deleteCategoryByUser(userId: string, id: number): Promise<boolean>;
+  // Invoices
+  getAllInvoices(): Promise<Invoice[]>;
+  getInvoicesByUser(userId: string): Promise<Invoice[]>;
+  getInvoice(id: number): Promise<Invoice | undefined>;
+  getInvoiceByNumber(invoiceNumber: string): Promise<Invoice | undefined>;
+  createInvoice(invoice: InsertInvoice): Promise<Invoice>;
+  updateInvoice(id: number, data: Partial<InsertInvoice>): Promise<Invoice | undefined>;
+  deleteInvoice(id: number): Promise<boolean>;
+  getNextInvoiceNumber(): Promise<string>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -429,6 +441,63 @@ export class DatabaseStorage implements IStorage {
   async deleteCategoryByUser(userId: string, id: number): Promise<boolean> {
     const result = await db.delete(categories).where(and(eq(categories.id, id), eq(categories.userId, userId)));
     return (result.rowCount ?? 0) > 0;
+  }
+
+  // Invoice methods
+  async getAllInvoices(): Promise<Invoice[]> {
+    return db.select().from(invoices).orderBy(desc(invoices.createdAt));
+  }
+
+  async getInvoicesByUser(userId: string): Promise<Invoice[]> {
+    return db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt));
+  }
+
+  async getInvoice(id: number): Promise<Invoice | undefined> {
+    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
+    return invoice;
+  }
+
+  async getInvoiceByNumber(invoiceNumber: string): Promise<Invoice | undefined> {
+    const [invoice] = await db.select().from(invoices).where(eq(invoices.invoiceNumber, invoiceNumber));
+    return invoice;
+  }
+
+  async createInvoice(invoice: InsertInvoice): Promise<Invoice> {
+    const [newInvoice] = await db.insert(invoices).values(invoice).returning();
+    return newInvoice;
+  }
+
+  async updateInvoice(id: number, data: Partial<InsertInvoice>): Promise<Invoice | undefined> {
+    const [updated] = await db.update(invoices).set({ ...data, updatedAt: new Date() }).where(eq(invoices.id, id)).returning();
+    return updated;
+  }
+
+  async deleteInvoice(id: number): Promise<boolean> {
+    const result = await db.delete(invoices).where(eq(invoices.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getNextInvoiceNumber(): Promise<string> {
+    const [latest] = await db.select({ invoiceNumber: invoices.invoiceNumber })
+      .from(invoices)
+      .orderBy(desc(invoices.id))
+      .limit(1);
+    
+    const currentYear = new Date().getFullYear();
+    const prefix = `INV-${currentYear}-`;
+    
+    if (!latest) {
+      return `${prefix}0001`;
+    }
+    
+    const lastNumber = latest.invoiceNumber;
+    const match = lastNumber.match(/INV-\d+-(\d+)/);
+    if (match) {
+      const nextNum = parseInt(match[1], 10) + 1;
+      return `${prefix}${nextNum.toString().padStart(4, '0')}`;
+    }
+    
+    return `${prefix}0001`;
   }
 }
 

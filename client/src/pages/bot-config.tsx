@@ -15,6 +15,8 @@ import {
   MessageSquare,
   Languages,
   Sparkles,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -99,6 +101,30 @@ export default function BotConfiguration() {
       toast({ variant: "destructive", title: "Failed to save configuration", description: error.message });
     },
   });
+
+  const [connectionTestResult, setConnectionTestResult] = useState<{ success: boolean; message: string } | null>(null);
+
+  const testConnectionMutation = useMutation({
+    mutationFn: async () => {
+      setConnectionTestResult(null);
+      const response = await apiRequest("POST", "/api/bot-config/test-connection");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setConnectionTestResult(data);
+      if (data.success) {
+        toast({ title: "Connection successful", description: data.message });
+      } else {
+        toast({ variant: "destructive", title: "Connection failed", description: data.message });
+      }
+    },
+    onError: (error: Error) => {
+      setConnectionTestResult({ success: false, message: error.message });
+      toast({ variant: "destructive", title: "Test failed", description: error.message });
+    },
+  });
+
+  const canTestConnection = config?.isConfigured || (formData.whatsappPhoneNumberId && formData.accessToken);
 
   const handleSubmitWhatsApp = (e: React.FormEvent) => {
     e.preventDefault();
@@ -255,20 +281,56 @@ export default function BotConfiguration() {
                       />
                     </div>
 
-                    <Button
-                      type="submit"
-                      disabled={updateConfigMutation.isPending}
-                      data-testid="button-save-whatsapp"
-                    >
-                      {updateConfigMutation.isPending ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          Saving...
-                        </>
-                      ) : (
-                        "Save WhatsApp Settings"
-                      )}
-                    </Button>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <Button
+                        type="submit"
+                        disabled={updateConfigMutation.isPending}
+                        data-testid="button-save-whatsapp"
+                      >
+                        {updateConfigMutation.isPending ? (
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          "Save WhatsApp Settings"
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!canTestConnection || testConnectionMutation.isPending}
+                        onClick={() => testConnectionMutation.mutate()}
+                        data-testid="button-test-connection"
+                      >
+                        {testConnectionMutation.isPending ? (
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            Testing...
+                          </>
+                        ) : (
+                          <>
+                            <Wifi className="h-4 w-4 mr-2" />
+                            Test Connection
+                          </>
+                        )}
+                      </Button>
+                    </div>
+
+                    {connectionTestResult && (
+                      <div className={`flex items-center gap-2 p-3 rounded-md mt-4 ${
+                        connectionTestResult.success 
+                          ? "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400" 
+                          : "bg-destructive/10 text-destructive"
+                      }`}>
+                        {connectionTestResult.success ? (
+                          <CheckCircle className="h-4 w-4" />
+                        ) : (
+                          <WifiOff className="h-4 w-4" />
+                        )}
+                        <span className="text-sm">{connectionTestResult.message}</span>
+                      </div>
+                    )}
                   </form>
                 </CardContent>
               </Card>
