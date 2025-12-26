@@ -144,13 +144,13 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-medium">Dashboard</h1>
+          <h1 className="text-3xl font-medium">WhatsApp Bot Panel</h1>
           <p className="text-muted-foreground">
             Overview of your WhatsApp bot performance
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {botStatus?.status === "active" ? (
+          {botStatus?.status === "online" ? (
             <Badge className="bg-status-online text-white">
               <CheckCircle className="h-3 w-3 mr-1" />
               Bot Active
@@ -163,7 +163,7 @@ export default function Dashboard() {
           ) : (
             <Badge variant="secondary">
               <Clock className="h-3 w-3 mr-1" />
-              Idle
+              Offline
             </Badge>
           )}
         </div>

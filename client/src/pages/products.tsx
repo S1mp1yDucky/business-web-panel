@@ -53,33 +53,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Product, InsertProduct } from "@shared/schema";
-
-const CATEGORIES = [
-  "Gaming PCs",
-  "Processors",
-  "Graphics Cards",
-  "Memory",
-  "Storage",
-  "Motherboards",
-  "Power Supplies",
-  "Cases",
-  "Cooling",
-  "Peripherals",
-  "Monitors",
-  "Accessories",
-];
+import type { Product, InsertProduct, Category } from "@shared/schema";
 
 function ProductForm({
   product,
   onSubmit,
   onClose,
   isLoading,
+  categories,
 }: {
   product?: Product;
   onSubmit: (data: InsertProduct) => void;
   onClose: () => void;
   isLoading: boolean;
+  categories: Category[];
 }) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -203,11 +190,17 @@ function ProductForm({
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
-                {CATEGORIES.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
+                {categories.length > 0 ? (
+                  categories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </SelectItem>
+                  ))
+                ) : (
+                  <SelectItem value="uncategorized" disabled>
+                    No categories - create one first
                   </SelectItem>
-                ))}
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -499,6 +492,10 @@ export default function ProductsPage() {
     queryKey: ["/api/products"],
   });
 
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
+  });
+
   const createMutation = useMutation({
     mutationFn: async (data: InsertProduct) => {
       return apiRequest("POST", "/api/products", data);
@@ -621,9 +618,9 @@ export default function ProductsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
-                {CATEGORIES.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
+                {categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.name}>
+                    {cat.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -767,6 +764,7 @@ export default function ProductsPage() {
             onSubmit={handleFormSubmit}
             onClose={() => setIsFormOpen(false)}
             isLoading={createMutation.isPending || updateMutation.isPending}
+            categories={categories}
           />
         </DialogContent>
       </Dialog>

@@ -109,10 +109,10 @@ export interface IStorage {
   updateAdminStatus(adminId: string, isOnline: boolean): Promise<AdminStatus>;
   // Categories
   getCategoriesByUser(userId: string): Promise<Category[]>;
-  getCategory(id: number): Promise<Category | undefined>;
+  getCategoryByUserAndId(userId: string, id: number): Promise<Category | undefined>;
   createCategory(category: InsertCategory): Promise<Category>;
-  updateCategory(id: number, data: Partial<InsertCategory>): Promise<Category | undefined>;
-  deleteCategory(id: number): Promise<boolean>;
+  updateCategoryByUser(userId: string, id: number, data: Partial<InsertCategory>): Promise<Category | undefined>;
+  deleteCategoryByUser(userId: string, id: number): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -411,8 +411,8 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(categories).where(eq(categories.userId, userId)).orderBy(categories.name);
   }
 
-  async getCategory(id: number): Promise<Category | undefined> {
-    const [category] = await db.select().from(categories).where(eq(categories.id, id));
+  async getCategoryByUserAndId(userId: string, id: number): Promise<Category | undefined> {
+    const [category] = await db.select().from(categories).where(and(eq(categories.id, id), eq(categories.userId, userId)));
     return category;
   }
 
@@ -421,13 +421,13 @@ export class DatabaseStorage implements IStorage {
     return newCategory;
   }
 
-  async updateCategory(id: number, data: Partial<InsertCategory>): Promise<Category | undefined> {
-    const [updated] = await db.update(categories).set(data).where(eq(categories.id, id)).returning();
+  async updateCategoryByUser(userId: string, id: number, data: Partial<InsertCategory>): Promise<Category | undefined> {
+    const [updated] = await db.update(categories).set(data).where(and(eq(categories.id, id), eq(categories.userId, userId))).returning();
     return updated;
   }
 
-  async deleteCategory(id: number): Promise<boolean> {
-    const result = await db.delete(categories).where(eq(categories.id, id));
+  async deleteCategoryByUser(userId: string, id: number): Promise<boolean> {
+    const result = await db.delete(categories).where(and(eq(categories.id, id), eq(categories.userId, userId)));
     return (result.rowCount ?? 0) > 0;
   }
 }

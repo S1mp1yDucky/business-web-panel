@@ -927,6 +927,62 @@ Generated: ${new Date().toLocaleString()}`;
     }
   });
 
+  // ============== Market Research Route ==============
+  app.post("/api/market-research", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { product, category, context } = req.body;
+
+      if (!product || typeof product !== "string") {
+        return res.status(400).json({ error: "Product name is required" });
+      }
+
+      const systemPrompt = `You are a market research analyst specializing in the Pakistan market. Analyze products and provide detailed market insights.
+
+You must respond in valid JSON format with these exact fields:
+- productName (string): The analyzed product name
+- marketOverview (string): 2-3 sentence overview of the market for this product in Pakistan
+- trendAnalysis (string): Current trends and future outlook (2-3 sentences)
+- targetAudience (string): Description of the ideal customer segments (2-3 sentences)
+- pricingInsights (string): Pricing strategy recommendations (2-3 sentences)
+- competitionAnalysis (string): Overview of competition landscape (2-3 sentences)
+- recommendations (array of 3-5 strings): Actionable recommendations
+- opportunities (array of 2-4 strings): Market opportunities
+- risks (array of 2-4 strings): Potential risks and challenges
+- suggestedPriceRange (object with min and max numbers): Recommended price range in PKR
+- demandLevel (string: "High", "Medium", or "Low"): Current demand assessment
+- competitionLevel (string: "High", "Medium", or "Low"): Competition assessment`;
+
+      const userPrompt = `Analyze the following product for the Pakistan market:
+
+Product: ${product}
+${category ? `Category: ${category}` : ""}
+${context ? `Additional Context: ${context}` : ""}
+
+Provide comprehensive market research including pricing insights in Pakistani Rupees (PKR). Consider local market conditions, competition from online marketplaces like Daraz, OLX, and local computer/electronics shops.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4.1-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 2000,
+      });
+
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+        throw new Error("No response from AI");
+      }
+
+      const result = JSON.parse(content);
+      res.json(result);
+    } catch (error) {
+      console.error("Market research error:", error);
+      res.status(500).json({ error: "Failed to perform market research" });
+    }
+  });
+
   // ============== Settings Routes ==============
   app.get("/api/settings", async (req: Request, res: Response) => {
     try {
@@ -952,6 +1008,71 @@ Generated: ${new Date().toLocaleString()}`;
     } catch (error) {
       console.error("Settings update error:", error);
       res.status(500).json({ error: "Failed to update settings" });
+    }
+  });
+
+  // ============== Categories Routes ==============
+  app.get("/api/categories", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.session.userId!;
+      const categories = await storage.getCategoriesByUser(userId);
+      res.json(categories);
+    } catch (error) {
+      console.error("Categories fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch categories" });
+    }
+  });
+
+  app.post("/api/categories", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.session.userId!;
+      const { name, description } = req.body;
+      if (!name || typeof name !== "string" || name.trim().length === 0) {
+        return res.status(400).json({ error: "Category name is required" });
+      }
+      const category = await storage.createCategory({ userId, name: name.trim(), description: description || null });
+      res.status(201).json(category);
+    } catch (error) {
+      console.error("Category create error:", error);
+      res.status(500).json({ error: "Failed to create category" });
+    }
+  });
+
+  app.patch("/api/categories/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const userId = req.session.userId!;
+      const existing = await storage.getCategoryByUserAndId(userId, id);
+      if (!existing) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      const { name, description } = req.body;
+      const updated = await storage.updateCategoryByUser(userId, id, { 
+        name: name?.trim() || existing.name, 
+        description: description ?? existing.description 
+      });
+      if (!updated) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Category update error:", error);
+      res.status(500).json({ error: "Failed to update category" });
+    }
+  });
+
+  app.delete("/api/categories/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const userId = req.session.userId!;
+      const deleted = await storage.deleteCategoryByUser(userId, id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Category delete error:", error);
+      res.status(500).json({ error: "Failed to delete category" });
     }
   });
 

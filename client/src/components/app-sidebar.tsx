@@ -15,6 +15,8 @@ import {
   Shield,
   HelpCircle,
   Inbox,
+  FolderOpen,
+  TrendingUp,
 } from "lucide-react";
 import {
   Sidebar,
@@ -55,6 +57,16 @@ const managementItems = [
     title: "Products",
     url: "/products",
     icon: Package,
+  },
+  {
+    title: "Categories",
+    url: "/categories",
+    icon: FolderOpen,
+  },
+  {
+    title: "Market Research",
+    url: "/market-research",
+    icon: TrendingUp,
   },
   {
     title: "Import Catalog",
@@ -140,7 +152,7 @@ export function AppSidebar({ botStatus = "idle", user }: AppSidebarProps) {
       case "error":
         return "Error";
       default:
-        return "Idle";
+        return "Offline";
     }
   };
 
