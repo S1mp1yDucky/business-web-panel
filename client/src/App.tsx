@@ -37,11 +37,9 @@ function Router({ user }: { user: AuthUser }) {
       <Route path="/analytics" component={Analytics} />
       <Route path="/settings" component={Settings} />
       <Route path="/conversations" component={Conversations} />
+      <Route path="/bot-config" component={BotConfiguration} />
       {user.role === "admin" && (
-        <>
-          <Route path="/users" component={Users} />
-          <Route path="/bot-config" component={BotConfiguration} />
-        </>
+        <Route path="/users" component={Users} />
       )}
       <Route component={NotFound} />
     </Switch>

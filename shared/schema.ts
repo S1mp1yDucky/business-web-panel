@@ -24,14 +24,21 @@ export const insertUserSchema = createInsertSchema(users).pick({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
-// Bot configuration table
+// Bot configuration table (per-user)
 export const botConfig = pgTable("bot_config", {
   id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
   whatsappPhoneNumberId: text("whatsapp_phone_number_id"),
   whatsappBusinessAccountId: text("whatsapp_business_account_id"),
   accessToken: text("access_token"),
   webhookVerifyToken: text("webhook_verify_token"),
   isConfigured: boolean("is_configured").notNull().default(false),
+  // AI Response Settings
+  businessName: text("business_name").default("My Business"),
+  welcomeMessage: text("welcome_message"),
+  responseLanguage: text("response_language").default("en"), // en, ur, both
+  responseStyle: text("response_style").default("friendly"), // friendly, professional, casual
+  customInstructions: text("custom_instructions"),
   lastSyncAt: timestamp("last_sync_at"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

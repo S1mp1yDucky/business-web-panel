@@ -242,10 +242,11 @@ export async function registerRoutes(
     }
   });
 
-  // ============== Bot Configuration Routes (Admin Only) ==============
-  app.get("/api/bot-config", requireAdmin, async (req: Request, res: Response) => {
+  // ============== Bot Configuration Routes (Per-User) ==============
+  app.get("/api/bot-config", requireAuth, async (req: Request, res: Response) => {
     try {
-      const config = await storage.getBotConfig();
+      const userId = req.session.userId!;
+      const config = await storage.getBotConfigByUserId(userId);
       if (config) {
         const { accessToken, ...safeConfig } = config;
         res.json({ ...safeConfig, hasAccessToken: !!accessToken });
@@ -258,19 +259,35 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/bot-config", requireAdmin, async (req: Request, res: Response) => {
+  app.put("/api/bot-config", requireAuth, async (req: Request, res: Response) => {
     try {
-      const { whatsappPhoneNumberId, whatsappBusinessAccountId, accessToken, webhookVerifyToken } = req.body;
+      const userId = req.session.userId!;
+      const { 
+        whatsappPhoneNumberId, 
+        whatsappBusinessAccountId, 
+        accessToken, 
+        webhookVerifyToken,
+        businessName,
+        welcomeMessage,
+        responseLanguage,
+        responseStyle,
+        customInstructions
+      } = req.body;
       
       const updateData: Record<string, unknown> = {};
-      if (whatsappPhoneNumberId) updateData.whatsappPhoneNumberId = whatsappPhoneNumberId;
-      if (whatsappBusinessAccountId) updateData.whatsappBusinessAccountId = whatsappBusinessAccountId;
+      if (whatsappPhoneNumberId !== undefined) updateData.whatsappPhoneNumberId = whatsappPhoneNumberId;
+      if (whatsappBusinessAccountId !== undefined) updateData.whatsappBusinessAccountId = whatsappBusinessAccountId;
       if (accessToken) updateData.accessToken = accessToken;
-      if (webhookVerifyToken) updateData.webhookVerifyToken = webhookVerifyToken;
+      if (webhookVerifyToken !== undefined) updateData.webhookVerifyToken = webhookVerifyToken;
+      if (businessName !== undefined) updateData.businessName = businessName;
+      if (welcomeMessage !== undefined) updateData.welcomeMessage = welcomeMessage;
+      if (responseLanguage !== undefined) updateData.responseLanguage = responseLanguage;
+      if (responseStyle !== undefined) updateData.responseStyle = responseStyle;
+      if (customInstructions !== undefined) updateData.customInstructions = customInstructions;
       
       updateData.isConfigured = !!(whatsappPhoneNumberId && accessToken);
 
-      const config = await storage.updateBotConfig(updateData as any);
+      const config = await storage.updateBotConfigByUserId(userId, updateData as any);
       const { accessToken: _, ...safeConfig } = config;
       res.json({ ...safeConfig, hasAccessToken: !!config.accessToken });
     } catch (error) {
@@ -685,13 +702,19 @@ Conversations: ${conversations.length} total
 Generated: ${new Date().toLocaleString()}`;
 
       // Save analytics snapshot
+      const now = new Date();
       await storage.createAnalyticsSnapshot({
         period: type,
-        data: {
-          productsCount: products.length,
-          ordersCount: orders.length,
-          conversationsCount: conversations.length,
-          generatedAt: new Date().toISOString(),
+        startDate: now,
+        endDate: now,
+        metrics: {
+          totalMessages: 0,
+          totalConversations: conversations.length,
+          totalOrders: orders.length,
+          totalRevenue: "0",
+          avgResponseTime: 0,
+          topProducts: [],
+          languageBreakdown: {},
         },
       });
 

@@ -43,8 +43,8 @@ export interface IStorage {
   getAllUsers(): Promise<User[]>;
   updateUser(id: string, data: Partial<InsertUser & { isActive: boolean }>): Promise<User | undefined>;
   deleteUser(id: string): Promise<boolean>;
-  getBotConfig(): Promise<BotConfig | undefined>;
-  updateBotConfig(config: Partial<InsertBotConfig>): Promise<BotConfig>;
+  getBotConfigByUserId(userId: string): Promise<BotConfig | undefined>;
+  updateBotConfigByUserId(userId: string, config: Partial<InsertBotConfig>): Promise<BotConfig>;
   getAllProducts(): Promise<Product[]>;
   getProduct(id: number): Promise<Product | undefined>;
   createProduct(product: InsertProduct): Promise<Product>;
@@ -108,13 +108,13 @@ export class DatabaseStorage implements IStorage {
     return (result.rowCount ?? 0) > 0;
   }
 
-  async getBotConfig(): Promise<BotConfig | undefined> {
-    const [config] = await db.select().from(botConfig).limit(1);
+  async getBotConfigByUserId(userId: string): Promise<BotConfig | undefined> {
+    const [config] = await db.select().from(botConfig).where(eq(botConfig.userId, userId));
     return config;
   }
 
-  async updateBotConfig(config: Partial<InsertBotConfig>): Promise<BotConfig> {
-    const existing = await this.getBotConfig();
+  async updateBotConfigByUserId(userId: string, config: Partial<InsertBotConfig>): Promise<BotConfig> {
+    const existing = await this.getBotConfigByUserId(userId);
     if (existing) {
       const [updated] = await db.update(botConfig)
         .set({ ...config, updatedAt: new Date() })
@@ -122,7 +122,7 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return updated;
     }
-    const [newConfig] = await db.insert(botConfig).values(config as InsertBotConfig).returning();
+    const [newConfig] = await db.insert(botConfig).values({ ...config, userId } as InsertBotConfig).returning();
     return newConfig;
   }
 

@@ -68,6 +68,11 @@ const managementItems = [
 
 const settingsItems = [
   {
+    title: "Bot Configuration",
+    url: "/bot-config",
+    icon: Cog,
+  },
+  {
     title: "Settings",
     url: "/settings",
     icon: Settings,
@@ -79,11 +84,6 @@ const adminItems = [
     title: "User Management",
     url: "/users",
     icon: Users,
-  },
-  {
-    title: "Bot Configuration",
-    url: "/bot-config",
-    icon: Cog,
   },
 ];
 

@@ -1,31 +1,42 @@
-# PC Bot Manager - WhatsApp Business Assistant
+# WhatsApp Bot Panel
 
 ## Overview
-A comprehensive WhatsApp bot management system for a PC gaming business. The system provides:
-- Real-time bot status monitoring with error handling and restart capabilities
-- AI-powered customer assistance with multilingual support (English & Urdu)
-- Product catalog management with bulk import functionality
-- Analytics and reporting with admin notifications
+A comprehensive WhatsApp Bot management panel for businesses. The system provides:
+- **Authentication System**: Login with role-based access (admin/user) and plans (free/premium)
+- **Per-User Bot Configuration**: Each user can set up and configure their own WhatsApp bot
+- **AI-Powered Responses**: Customizable AI assistant with multilingual support (English & Urdu)
+- **Product Catalog Management**: Full CRUD with bulk CSV/TXT import
+- **Real-Time Bot Monitoring**: Status tracking, error handling, restart capabilities
+- **Analytics Dashboard**: Performance metrics and reporting
+
+## Branding
+- App Name: "WhatsApp Bot Panel"
+- Made by: Tariq Roohi
+- Contact: WhatsApp 0311-2068090
 
 ## Project Structure
 
 ### Frontend (client/src/)
 - **pages/** - Main application pages
+  - `login.tsx` - Authentication login page
   - `dashboard.tsx` - Overview with stats and quick actions
   - `bot-status.tsx` - Real-time bot monitoring and control
+  - `bot-config.tsx` - Per-user WhatsApp & AI configuration
   - `products.tsx` - Product catalog CRUD management
   - `import.tsx` - Bulk import from CSV/TXT files
   - `analytics.tsx` - Performance metrics and charts
-  - `settings.tsx` - Bot and business configuration
+  - `settings.tsx` - Business and notification settings
   - `conversations.tsx` - View customer chat history
+  - `users.tsx` - Admin-only user management
 
 - **components/** - Reusable UI components
-  - `app-sidebar.tsx` - Navigation sidebar
+  - `app-sidebar.tsx` - Navigation sidebar with user info
   - `theme-provider.tsx` - Dark/light mode support
   - `theme-toggle.tsx` - Theme switcher button
 
 ### Backend (server/)
-- `routes.ts` - API endpoints
+- `index.ts` - Express server setup with PostgreSQL session store
+- `routes.ts` - API endpoints with auth middleware
 - `storage.ts` - Data persistence layer
 - `replit_integrations/` - AI integration modules
 
@@ -34,31 +45,44 @@ A comprehensive WhatsApp bot management system for a PC gaming business. The sys
 
 ## Key Features
 
-### Bot Status Panel
-- Real-time status display (Active/Idle/Error)
-- One-click restart functionality
-- Activity logs with timestamps
-- Performance metrics (uptime, messages processed)
+### Authentication System
+- Session-based auth with PostgreSQL store
+- Role-based access: admin (full access) and user (standard access)
+- Plans: free (limited) and premium (full bot access)
+- Default admin: username `admin`, password `admin123`
+- Admins can manage all users and assign roles/plans
+
+### Per-User Bot Configuration
+- Each user gets their own WhatsApp bot setup
+- WhatsApp Cloud API credentials (Phone Number ID, Business Account ID, Access Token)
+- Webhook configuration with custom verify token
+- AI response customization (language, style, instructions)
+
+### AI Response Settings
+- Response Language: English, Urdu (Roman script), or Auto-detect both
+- Response Style: Friendly, Professional, or Helpful
+- Custom welcome message for new conversations
+- Custom instructions to refine AI behavior
+- Business name personalization
 
 ### Product Management
 - Full CRUD operations for products
-- Categories: Gaming PCs, Processors, Graphics Cards, Memory, Storage, Motherboards, Power Supplies, Cases, Cooling, Peripherals, Monitors, Accessories
+- Categories: Gaming PCs, Processors, Graphics Cards, Memory, Storage, etc.
 - Specifications as key-value pairs
 - Tags for search optimization
 - Stock tracking
 
 ### Catalog Import
-- Currently supported formats: CSV, TXT (comma-separated)
-- Planned formats: Excel (.xlsx, .xls)
+- Supported formats: CSV, TXT (comma-separated)
 - Column-to-field mapping interface
 - Import progress tracking
 - Error reporting per row
 
-### AI Assistant
-- Powered by GPT-5.1 via Replit AI Integrations
-- Multilingual: English and Urdu support
-- Product recommendations based on requirements
-- Order handling capabilities
+### Bot Status Panel
+- Real-time status display (Active/Idle/Error)
+- One-click restart functionality
+- Activity logs with timestamps
+- Performance metrics (uptime, messages processed)
 
 ### Analytics
 - Daily/Weekly/Monthly reports
@@ -67,27 +91,39 @@ A comprehensive WhatsApp bot management system for a PC gaming business. The sys
 - Top products tracking
 - Language usage breakdown
 
-### Admin Notifications
-- Error alerts to Pakistani phone numbers
-- Scheduled report delivery
-- Configurable notification preferences
-
 ## Tech Stack
 - **Frontend**: React, Wouter, TanStack Query, Tailwind CSS, Shadcn/UI, Recharts
-- **Backend**: Express.js, Drizzle ORM
+- **Backend**: Express.js, Drizzle ORM, express-session, connect-pg-simple
 - **AI**: OpenAI GPT-5.1 (via Replit AI Integrations)
 - **Database**: PostgreSQL (via Drizzle ORM)
+- **Auth**: bcryptjs for password hashing
 
 ## API Endpoints
-- `GET /api/bot/status` - Get current bot status
-- `POST /api/bot/restart` - Restart the bot
-- `GET /api/bot/logs` - Get activity logs
+
+### Authentication
+- `POST /api/auth/login` - User login
+- `POST /api/auth/logout` - User logout
+- `GET /api/auth/me` - Get current user
+
+### User Management (Admin Only)
+- `GET /api/users` - List all users
+- `POST /api/users` - Create user
+- `PATCH /api/users/:id` - Update user
+- `DELETE /api/users/:id` - Delete user
+
+### Bot Configuration (Per-User)
+- `GET /api/bot-config` - Get user's bot config
+- `PUT /api/bot-config` - Update user's bot config
+
+### Products
 - `GET/POST/PATCH/DELETE /api/products` - Product CRUD
-- `POST /api/import/preview` - Preview import file
-- `POST /api/import/process` - Process import
-- `GET /api/import/jobs` - Get import history
-- `GET /api/conversations` - Get all conversations
-- `GET /api/analytics` - Get analytics data
+
+### Other
+- `GET /api/bot/status` - Get bot status
+- `POST /api/bot/restart` - Restart bot
+- `GET /api/bot/logs` - Activity logs
+- `GET /api/conversations` - Chat history
+- `GET /api/analytics` - Analytics data
 - `GET/PUT /api/settings` - Bot settings
 - `GET/POST/DELETE /api/admin-contacts` - Admin contacts
 
@@ -99,3 +135,9 @@ A comprehensive WhatsApp bot management system for a PC gaming business. The sys
 
 ## Running the Application
 The app runs on port 5000 using `npm run dev`.
+
+## Default Credentials
+- Username: `admin`
+- Password: `admin123`
+- Role: admin (full access)
+- Plan: premium (unlimited bot access)
