@@ -647,6 +647,139 @@ export async function registerRoutes(
     }
   });
 
+  // ============== Product Recommendations ==============
+  app.post("/api/products/recommendations", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { productIds, context } = req.body;
+      
+      if (!productIds || !Array.isArray(productIds) || productIds.length === 0) {
+        return res.status(400).json({ error: "Product IDs are required" });
+      }
+
+      // Get selected products
+      const selectedProducts = [];
+      for (const id of productIds) {
+        const product = await storage.getProduct(id);
+        if (product) {
+          selectedProducts.push(product);
+        }
+      }
+
+      if (selectedProducts.length === 0) {
+        return res.status(404).json({ error: "No valid products found" });
+      }
+
+      // Get all products for recommendation candidates
+      const allProducts = await storage.getAllProducts();
+      const otherProducts = allProducts.filter(
+        (p) => !productIds.includes(p.id) && p.isActive && p.stock > 0
+      );
+
+      // Build the prompt for AI recommendations
+      const selectedProductsInfo = selectedProducts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        price: p.price,
+        specifications: p.specifications,
+        description: p.description,
+      }));
+
+      const candidateProductsInfo = otherProducts.slice(0, 20).map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        price: p.price,
+        stock: p.stock,
+        specifications: p.specifications,
+        description: p.description,
+      }));
+
+      const prompt = `You are a product recommendation expert for a business in Pakistan. Analyze the selected products and suggest personalized upgrade recommendations from the available catalog.
+
+SELECTED PRODUCTS (customer is viewing/considering these):
+${JSON.stringify(selectedProductsInfo, null, 2)}
+
+AVAILABLE PRODUCTS FOR RECOMMENDATION:
+${JSON.stringify(candidateProductsInfo, null, 2)}
+
+${context ? `CUSTOMER CONTEXT: ${context}` : ""}
+
+Based on the selected products, provide upgrade recommendations. Consider:
+1. Better specifications/features
+2. Price-to-value improvements
+3. Complementary products
+4. Customer's apparent needs based on their selection
+
+Respond with a JSON object in this exact format:
+{
+  "summary": "A brief overview of the recommendation strategy (1-2 sentences)",
+  "recommendations": [
+    {
+      "productId": <number - ID of recommended product>,
+      "productName": "<string - name of recommended product>",
+      "upgradeType": "<string - e.g., 'Performance Upgrade', 'Value Option', 'Premium Choice', 'Complementary'>",
+      "benefits": ["<string - key benefit 1>", "<string - key benefit 2>"],
+      "tradeOffs": ["<string - any trade-off or consideration>"],
+      "confidence": <number 0-1 - how confident this is a good match>,
+      "reasoning": "<string - why this product is recommended>"
+    }
+  ]
+}
+
+Provide 2-5 recommendations. Only recommend products from the available catalog. If no good matches exist, provide fewer recommendations.`;
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4.1-mini",
+        messages: [
+          {
+            role: "system",
+            content: "You are a product recommendation AI. Always respond with valid JSON only, no markdown formatting.",
+          },
+          { role: "user", content: prompt },
+        ],
+        temperature: 0.7,
+        max_tokens: 2000,
+      });
+
+      const content = response.choices[0]?.message?.content || "";
+      
+      // Parse JSON from response
+      let recommendations;
+      try {
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          recommendations = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error("No JSON found in response");
+        }
+      } catch (parseError) {
+        console.error("Failed to parse AI response:", content);
+        recommendations = {
+          summary: "Unable to generate recommendations at this time.",
+          recommendations: [],
+        };
+      }
+
+      // Filter out any recommendations for products that don't exist
+      if (recommendations.recommendations) {
+        recommendations.recommendations = recommendations.recommendations.filter(
+          (rec: { productId: number }) => allProducts.some((p) => p.id === rec.productId)
+        );
+      }
+
+      res.json(recommendations);
+    } catch (error) {
+      console.error("Recommendations error:", error);
+      res.status(500).json({ error: "Failed to generate recommendations" });
+    }
+  });
+
   // ============== Import Routes ==============
   app.post("/api/import/preview", upload.single("file"), async (req: Request, res: Response) => {
     try {

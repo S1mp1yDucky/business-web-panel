@@ -13,6 +13,11 @@ import {
   ImageIcon,
   Upload,
   Loader2,
+  GitCompare,
+  Sparkles,
+  Check,
+  ArrowRight,
+  TrendingUp,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -51,9 +56,280 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Product, InsertProduct, Category } from "@shared/schema";
+
+// Product Comparison Component
+function ProductComparison({
+  products,
+  onClose,
+  onGetRecommendations,
+}: {
+  products: Product[];
+  onClose: () => void;
+  onGetRecommendations: (productIds: number[], context: string) => void;
+}) {
+  const [context, setContext] = useState("");
+  
+  // Get all unique specification keys across all products
+  const allSpecKeys = Array.from(
+    new Set(products.flatMap((p) => Object.keys(p.specifications || {})))
+  ).sort();
+
+  return (
+    <div className="space-y-6">
+      <Tabs defaultValue="comparison">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="comparison" data-testid="tab-comparison">
+            <GitCompare className="h-4 w-4 mr-2" />
+            Comparison
+          </TabsTrigger>
+          <TabsTrigger value="recommendations" data-testid="tab-recommendations">
+            <Sparkles className="h-4 w-4 mr-2" />
+            AI Recommendations
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="comparison" className="space-y-4">
+          <ScrollArea className="w-full">
+            <div className="min-w-[600px]">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-40 sticky left-0 bg-background z-10">Specification</TableHead>
+                    {products.map((p) => (
+                      <TableHead key={p.id} className="min-w-[180px] text-center">
+                        <div className="flex flex-col items-center gap-1">
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              className="w-12 h-12 object-cover rounded-md"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 bg-muted rounded-md flex items-center justify-center">
+                              <Package className="h-6 w-6 text-muted-foreground" />
+                            </div>
+                          )}
+                          <span className="text-sm font-medium">{p.name}</span>
+                        </div>
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow>
+                    <TableCell className="font-medium sticky left-0 bg-background">Category</TableCell>
+                    {products.map((p) => (
+                      <TableCell key={p.id} className="text-center">
+                        <Badge variant="outline">{p.category}</Badge>
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-medium sticky left-0 bg-background">Price</TableCell>
+                    {products.map((p) => (
+                      <TableCell key={p.id} className="text-center font-semibold">
+                        PKR {parseFloat(p.price).toLocaleString()}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-medium sticky left-0 bg-background">Stock</TableCell>
+                    {products.map((p) => (
+                      <TableCell key={p.id} className="text-center">
+                        <span className={p.stock === 0 ? "text-status-busy" : p.stock < 10 ? "text-status-away" : ""}>
+                          {p.stock} units
+                        </span>
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-medium sticky left-0 bg-background">Status</TableCell>
+                    {products.map((p) => (
+                      <TableCell key={p.id} className="text-center">
+                        <Badge variant={p.isActive ? "default" : "secondary"}>
+                          {p.isActive ? "Active" : "Inactive"}
+                        </Badge>
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  {allSpecKeys.map((specKey) => (
+                    <TableRow key={specKey}>
+                      <TableCell className="font-medium sticky left-0 bg-background capitalize">
+                        {specKey.replace(/_/g, " ")}
+                      </TableCell>
+                      {products.map((p) => (
+                        <TableCell key={p.id} className="text-center">
+                          {(p.specifications as Record<string, string>)?.[specKey] || "—"}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </ScrollArea>
+        </TabsContent>
+
+        <TabsContent value="recommendations" className="space-y-4">
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Customer Context (Optional)</Label>
+              <Textarea
+                value={context}
+                onChange={(e) => setContext(e.target.value)}
+                placeholder="Describe the customer's needs, budget, or preferences. E.g., 'Customer wants gaming performance under 200,000 PKR' or 'Looking for reliable storage for business use'"
+                className="min-h-[100px]"
+                data-testid="input-recommendation-context"
+              />
+            </div>
+            <Button
+              onClick={() => onGetRecommendations(products.map((p) => p.id), context)}
+              className="w-full"
+              data-testid="button-get-recommendations"
+            >
+              <Sparkles className="h-4 w-4 mr-2" />
+              Get AI Upgrade Recommendations
+            </Button>
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} data-testid="button-close-comparison">
+          Close
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+// AI Recommendations Display Component
+function RecommendationsDisplay({
+  recommendations,
+  allProducts,
+  isLoading,
+  onClose,
+}: {
+  recommendations: {
+    summary: string;
+    recommendations: Array<{
+      productId: number;
+      productName: string;
+      upgradeType: string;
+      benefits: string[];
+      tradeOffs: string[];
+      confidence: number;
+      reasoning: string;
+    }>;
+  } | null;
+  allProducts: Product[];
+  isLoading: boolean;
+  onClose: () => void;
+}) {
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">Analyzing products and generating recommendations...</p>
+      </div>
+    );
+  }
+
+  if (!recommendations) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="p-4 bg-muted/50 rounded-lg">
+        <p className="text-sm">{recommendations.summary}</p>
+      </div>
+
+      <div className="space-y-4">
+        {recommendations.recommendations.map((rec, index) => {
+          const product = allProducts.find((p) => p.id === rec.productId);
+          return (
+            <Card key={index} data-testid={`card-recommendation-${index}`}>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    {product?.imageUrl ? (
+                      <img
+                        src={product.imageUrl}
+                        alt={rec.productName}
+                        className="w-12 h-12 object-cover rounded-md"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 bg-muted rounded-md flex items-center justify-center">
+                        <Package className="h-6 w-6 text-muted-foreground" />
+                      </div>
+                    )}
+                    <div>
+                      <CardTitle className="text-base">{rec.productName}</CardTitle>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Badge variant="outline">{rec.upgradeType}</Badge>
+                        <Badge variant="secondary" className="text-xs">
+                          {Math.round(rec.confidence * 100)}% match
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                  {product && (
+                    <div className="text-right">
+                      <p className="font-semibold">PKR {parseFloat(product.price).toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">{product.stock} in stock</p>
+                    </div>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">{rec.reasoning}</p>
+                
+                {rec.benefits.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Benefits</p>
+                    <div className="flex flex-wrap gap-1">
+                      {rec.benefits.map((benefit, i) => (
+                        <Badge key={i} variant="default" className="text-xs">
+                          <TrendingUp className="h-3 w-3 mr-1" />
+                          {benefit}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {rec.tradeOffs.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Trade-offs</p>
+                    <div className="flex flex-wrap gap-1">
+                      {rec.tradeOffs.map((tradeOff, i) => (
+                        <Badge key={i} variant="outline" className="text-xs">
+                          {tradeOff}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} data-testid="button-close-recommendations">
+          Close
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
 
 function ProductForm({
   product,
@@ -487,6 +763,24 @@ export default function ProductsPage() {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | undefined>();
+  
+  // Compare mode state
+  const [compareMode, setCompareMode] = useState(false);
+  const [selectedForCompare, setSelectedForCompare] = useState<Set<number>>(new Set());
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [isRecommendationsOpen, setIsRecommendationsOpen] = useState(false);
+  const [recommendations, setRecommendations] = useState<{
+    summary: string;
+    recommendations: Array<{
+      productId: number;
+      productName: string;
+      upgradeType: string;
+      benefits: string[];
+      tradeOffs: string[];
+      confidence: number;
+      reasoning: string;
+    }>;
+  } | null>(null);
 
   const { data: products, isLoading } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -564,6 +858,62 @@ export default function ProductsPage() {
     },
   });
 
+  const recommendationMutation = useMutation({
+    mutationFn: async (data: { productIds: number[]; context: string }): Promise<{
+      summary: string;
+      recommendations: Array<{
+        productId: number;
+        productName: string;
+        upgradeType: string;
+        benefits: string[];
+        tradeOffs: string[];
+        confidence: number;
+        reasoning: string;
+      }>;
+    }> => {
+      const response = await apiRequest("POST", "/api/products/recommendations", data);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setRecommendations(data);
+      setIsCompareOpen(false);
+      setIsRecommendationsOpen(true);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to get recommendations.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleProductSelection = (productId: number) => {
+    setSelectedForCompare((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) {
+        next.delete(productId);
+      } else {
+        if (next.size >= 5) {
+          toast({
+            title: "Maximum reached",
+            description: "You can compare up to 5 products at a time.",
+            variant: "destructive",
+          });
+          return prev;
+        }
+        next.add(productId);
+      }
+      return next;
+    });
+  };
+
+  const handleGetRecommendations = (productIds: number[], context: string) => {
+    recommendationMutation.mutate({ productIds, context });
+  };
+
+  const selectedProducts = products?.filter((p) => selectedForCompare.has(p.id)) || [];
+
   const filteredProducts = products?.filter((product) => {
     const matchesSearch =
       product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -604,11 +954,62 @@ export default function ProductsPage() {
             Manage your product catalog for the WhatsApp bot
           </p>
         </div>
-        <Button onClick={() => (setSelectedProduct(undefined), setIsFormOpen(true))} data-testid="button-add-product">
-          <Plus className="h-4 w-4 mr-2" />
-          Add Product
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant={compareMode ? "default" : "outline"}
+            onClick={() => {
+              setCompareMode(!compareMode);
+              if (compareMode) {
+                setSelectedForCompare(new Set());
+              }
+            }}
+            data-testid="button-toggle-compare"
+          >
+            <GitCompare className="h-4 w-4 mr-2" />
+            {compareMode ? "Exit Compare" : "Compare Products"}
+          </Button>
+          <Button onClick={() => (setSelectedProduct(undefined), setIsFormOpen(true))} data-testid="button-add-product">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Product
+          </Button>
+        </div>
       </div>
+
+      {compareMode && selectedForCompare.size > 0 && (
+        <Card className="bg-muted/50">
+          <CardContent className="py-3">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Check className="h-4 w-4" />
+                <span className="text-sm font-medium">
+                  {selectedForCompare.size} product{selectedForCompare.size > 1 ? "s" : ""} selected
+                </span>
+                <span className="text-xs text-muted-foreground">(max 5)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedForCompare(new Set())}
+                  data-testid="button-clear-selection"
+                >
+                  <X className="h-4 w-4 mr-1" />
+                  Clear
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={selectedForCompare.size < 2}
+                  onClick={() => setIsCompareOpen(true)}
+                  data-testid="button-open-comparison"
+                >
+                  <GitCompare className="h-4 w-4 mr-2" />
+                  Compare ({selectedForCompare.size})
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="pb-4">
@@ -659,6 +1060,7 @@ export default function ProductsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {compareMode && <TableHead className="w-12"></TableHead>}
                     <TableHead className="w-16"></TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>Category</TableHead>
@@ -670,7 +1072,20 @@ export default function ProductsPage() {
                 </TableHeader>
                 <TableBody>
                   {filteredProducts.map((product) => (
-                    <TableRow key={product.id} data-testid={`row-product-${product.id}`}>
+                    <TableRow 
+                      key={product.id} 
+                      data-testid={`row-product-${product.id}`}
+                      className={compareMode && selectedForCompare.has(product.id) ? "bg-muted/50" : ""}
+                    >
+                      {compareMode && (
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedForCompare.has(product.id)}
+                            onCheckedChange={() => toggleProductSelection(product.id)}
+                            data-testid={`checkbox-compare-${product.id}`}
+                          />
+                        </TableCell>
+                      )}
                       <TableCell>
                         <div className="w-10 h-10 bg-muted rounded-md flex items-center justify-center overflow-hidden">
                           {product.imageUrl ? (
@@ -817,6 +1232,44 @@ export default function ProductsPage() {
               {deleteMutation.isPending ? "Deleting..." : "Delete"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isCompareOpen} onOpenChange={setIsCompareOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Compare Products</DialogTitle>
+            <DialogDescription>
+              Compare specifications and get AI-powered upgrade recommendations
+            </DialogDescription>
+          </DialogHeader>
+          <ProductComparison
+            products={selectedProducts}
+            onClose={() => setIsCompareOpen(false)}
+            onGetRecommendations={handleGetRecommendations}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isRecommendationsOpen} onOpenChange={setIsRecommendationsOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5" />
+                AI Upgrade Recommendations
+              </div>
+            </DialogTitle>
+            <DialogDescription>
+              Personalized product recommendations based on your selection
+            </DialogDescription>
+          </DialogHeader>
+          <RecommendationsDisplay
+            recommendations={recommendations}
+            allProducts={products || []}
+            isLoading={recommendationMutation.isPending}
+            onClose={() => setIsRecommendationsOpen(false)}
+          />
         </DialogContent>
       </Dialog>
     </div>
