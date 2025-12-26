@@ -1,38 +1,253 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { eq, desc, sql, and, gte, like, or } from "drizzle-orm";
+import { db } from "./db";
+import {
+  users,
+  products,
+  customerConversations,
+  chatMessages,
+  orders,
+  botStatusLogs,
+  analyticsSnapshots,
+  importJobs,
+  botSettings,
+  adminContacts,
+  type User,
+  type InsertUser,
+  type Product,
+  type InsertProduct,
+  type CustomerConversation,
+  type InsertCustomerConversation,
+  type ChatMessage,
+  type InsertChatMessage,
+  type Order,
+  type InsertOrder,
+  type BotStatusLog,
+  type InsertBotStatusLog,
+  type AnalyticsSnapshot,
+  type InsertAnalyticsSnapshot,
+  type ImportJob,
+  type InsertImportJob,
+  type BotSetting,
+  type InsertBotSetting,
+  type AdminContact,
+  type InsertAdminContact,
+} from "@shared/schema";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  getAllProducts(): Promise<Product[]>;
+  getProduct(id: number): Promise<Product | undefined>;
+  createProduct(product: InsertProduct): Promise<Product>;
+  updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
+  deleteProduct(id: number): Promise<boolean>;
+  searchProducts(query: string): Promise<Product[]>;
+  getAllConversations(): Promise<CustomerConversation[]>;
+  getConversation(id: number): Promise<CustomerConversation | undefined>;
+  createConversation(conversation: InsertCustomerConversation): Promise<CustomerConversation>;
+  updateConversation(id: number, data: Partial<InsertCustomerConversation>): Promise<CustomerConversation | undefined>;
+  getMessagesByConversation(conversationId: number): Promise<ChatMessage[]>;
+  createMessage(message: InsertChatMessage): Promise<ChatMessage>;
+  getAllOrders(): Promise<Order[]>;
+  getOrder(id: number): Promise<Order | undefined>;
+  createOrder(order: InsertOrder): Promise<Order>;
+  updateOrder(id: number, data: Partial<InsertOrder>): Promise<Order | undefined>;
+  getBotStatusLogs(limit?: number): Promise<BotStatusLog[]>;
+  createBotStatusLog(log: InsertBotStatusLog): Promise<BotStatusLog>;
+  getAnalyticsSnapshots(period?: string): Promise<AnalyticsSnapshot[]>;
+  createAnalyticsSnapshot(snapshot: InsertAnalyticsSnapshot): Promise<AnalyticsSnapshot>;
+  getAllImportJobs(): Promise<ImportJob[]>;
+  getImportJob(id: number): Promise<ImportJob | undefined>;
+  createImportJob(job: InsertImportJob): Promise<ImportJob>;
+  updateImportJob(id: number, data: Partial<InsertImportJob>): Promise<ImportJob | undefined>;
+  getAllSettings(): Promise<BotSetting[]>;
+  getSetting(key: string): Promise<BotSetting | undefined>;
+  setSetting(key: string, value: unknown): Promise<BotSetting>;
+  getAllAdminContacts(): Promise<AdminContact[]>;
+  getAdminContact(id: number): Promise<AdminContact | undefined>;
+  createAdminContact(contact: InsertAdminContact): Promise<AdminContact>;
+  deleteAdminContact(id: number): Promise<boolean>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async getAllProducts(): Promise<Product[]> {
+    return db.select().from(products).orderBy(desc(products.createdAt));
+  }
+
+  async getProduct(id: number): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product;
+  }
+
+  async createProduct(product: InsertProduct): Promise<Product> {
+    const [newProduct] = await db.insert(products).values(product).returning();
+    return newProduct;
+  }
+
+  async updateProduct(id: number, data: Partial<InsertProduct>): Promise<Product | undefined> {
+    const [updated] = await db.update(products).set(data).where(eq(products.id, id)).returning();
+    return updated;
+  }
+
+  async deleteProduct(id: number): Promise<boolean> {
+    const result = await db.delete(products).where(eq(products.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async searchProducts(query: string): Promise<Product[]> {
+    const searchPattern = `%${query}%`;
+    return db.select().from(products).where(
+      or(
+        like(products.name, searchPattern),
+        like(products.category, searchPattern),
+        like(products.description, searchPattern)
+      )
+    );
+  }
+
+  async getAllConversations(): Promise<CustomerConversation[]> {
+    return db.select().from(customerConversations).orderBy(desc(customerConversations.lastMessageAt));
+  }
+
+  async getConversation(id: number): Promise<CustomerConversation | undefined> {
+    const [conv] = await db.select().from(customerConversations).where(eq(customerConversations.id, id));
+    return conv;
+  }
+
+  async createConversation(conversation: InsertCustomerConversation): Promise<CustomerConversation> {
+    const [newConv] = await db.insert(customerConversations).values(conversation).returning();
+    return newConv;
+  }
+
+  async updateConversation(id: number, data: Partial<InsertCustomerConversation>): Promise<CustomerConversation | undefined> {
+    const [updated] = await db.update(customerConversations).set(data).where(eq(customerConversations.id, id)).returning();
+    return updated;
+  }
+
+  async getMessagesByConversation(conversationId: number): Promise<ChatMessage[]> {
+    return db.select().from(chatMessages).where(eq(chatMessages.conversationId, conversationId)).orderBy(chatMessages.createdAt);
+  }
+
+  async createMessage(message: InsertChatMessage): Promise<ChatMessage> {
+    const [newMessage] = await db.insert(chatMessages).values(message).returning();
+    return newMessage;
+  }
+
+  async getAllOrders(): Promise<Order[]> {
+    return db.select().from(orders).orderBy(desc(orders.createdAt));
+  }
+
+  async getOrder(id: number): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders).where(eq(orders.id, id));
+    return order;
+  }
+
+  async createOrder(order: InsertOrder): Promise<Order> {
+    const [newOrder] = await db.insert(orders).values(order).returning();
+    return newOrder;
+  }
+
+  async updateOrder(id: number, data: Partial<InsertOrder>): Promise<Order | undefined> {
+    const [updated] = await db.update(orders).set(data).where(eq(orders.id, id)).returning();
+    return updated;
+  }
+
+  async getBotStatusLogs(limit = 50): Promise<BotStatusLog[]> {
+    return db.select().from(botStatusLogs).orderBy(desc(botStatusLogs.createdAt)).limit(limit);
+  }
+
+  async createBotStatusLog(log: InsertBotStatusLog): Promise<BotStatusLog> {
+    const [newLog] = await db.insert(botStatusLogs).values(log).returning();
+    return newLog;
+  }
+
+  async getAnalyticsSnapshots(period?: string): Promise<AnalyticsSnapshot[]> {
+    if (period) {
+      return db.select().from(analyticsSnapshots).where(eq(analyticsSnapshots.period, period)).orderBy(desc(analyticsSnapshots.createdAt));
+    }
+    return db.select().from(analyticsSnapshots).orderBy(desc(analyticsSnapshots.createdAt));
+  }
+
+  async createAnalyticsSnapshot(snapshot: InsertAnalyticsSnapshot): Promise<AnalyticsSnapshot> {
+    const [newSnapshot] = await db.insert(analyticsSnapshots).values(snapshot).returning();
+    return newSnapshot;
+  }
+
+  async getAllImportJobs(): Promise<ImportJob[]> {
+    return db.select().from(importJobs).orderBy(desc(importJobs.createdAt));
+  }
+
+  async getImportJob(id: number): Promise<ImportJob | undefined> {
+    const [job] = await db.select().from(importJobs).where(eq(importJobs.id, id));
+    return job;
+  }
+
+  async createImportJob(job: InsertImportJob): Promise<ImportJob> {
+    const [newJob] = await db.insert(importJobs).values(job).returning();
+    return newJob;
+  }
+
+  async updateImportJob(id: number, data: Partial<InsertImportJob>): Promise<ImportJob | undefined> {
+    const [updated] = await db.update(importJobs).set(data).where(eq(importJobs.id, id)).returning();
+    return updated;
+  }
+
+  async getAllSettings(): Promise<BotSetting[]> {
+    return db.select().from(botSettings);
+  }
+
+  async getSetting(key: string): Promise<BotSetting | undefined> {
+    const [setting] = await db.select().from(botSettings).where(eq(botSettings.key, key));
+    return setting;
+  }
+
+  async setSetting(key: string, value: unknown): Promise<BotSetting> {
+    const existing = await this.getSetting(key);
+    if (existing) {
+      const [updated] = await db.update(botSettings)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(botSettings.key, key))
+        .returning();
+      return updated;
+    }
+    const [newSetting] = await db.insert(botSettings).values({ key, value }).returning();
+    return newSetting;
+  }
+
+  async getAllAdminContacts(): Promise<AdminContact[]> {
+    return db.select().from(adminContacts);
+  }
+
+  async getAdminContact(id: number): Promise<AdminContact | undefined> {
+    const [contact] = await db.select().from(adminContacts).where(eq(adminContacts.id, id));
+    return contact;
+  }
+
+  async createAdminContact(contact: InsertAdminContact): Promise<AdminContact> {
+    const [newContact] = await db.insert(adminContacts).values(contact).returning();
+    return newContact;
+  }
+
+  async deleteAdminContact(id: number): Promise<boolean> {
+    const result = await db.delete(adminContacts).where(eq(adminContacts.id, id));
+    return (result.rowCount ?? 0) > 0;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
