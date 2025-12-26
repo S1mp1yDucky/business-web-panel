@@ -48,9 +48,18 @@ A comprehensive WhatsApp Bot management panel for businesses in Pakistan. The sy
 ### Authentication System
 - Session-based auth with PostgreSQL store
 - Role-based access: admin (full access) and user (standard access)
-- Plans: free (limited) and premium (full bot access)
+- Plans: free, premium, free_trial_3day, free_trial_1week
 - Default admin: username `admin`, password `admin123`
 - Admins can manage all users and assign roles/plans
+
+### Subscription Management (Admin)
+- Start free trials: 3-day or 1-week trials with auto-expiry
+- Premium subscriptions: 1 month or 1 year with custom expiry dates
+- Extend subscriptions: Add 7, 14, or 30 days to existing subscription
+- Revoke subscriptions: Instantly downgrade user to free plan
+- Custom expiry: Set any expiration date for any plan
+- User restrictions: Restrict users with reason, prevents bot access
+- Grace period alerts: 3-day warning before subscription expires
 
 ### Per-User Bot Configuration
 - Each user gets their own WhatsApp bot setup

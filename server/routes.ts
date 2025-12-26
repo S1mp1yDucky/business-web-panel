@@ -234,6 +234,10 @@ export async function registerRoutes(
       username: user.username,
       role: user.role,
       plan: user.plan,
+      subscriptionStartedAt: user.subscriptionStartedAt,
+      planExpiresAt: user.planExpiresAt,
+      isRestricted: user.isRestricted,
+      restrictionReason: user.restrictionReason,
     });
   });
 

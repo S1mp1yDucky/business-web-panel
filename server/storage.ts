@@ -41,7 +41,13 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   getAllUsers(): Promise<User[]>;
-  updateUser(id: string, data: Partial<InsertUser & { isActive: boolean }>): Promise<User | undefined>;
+  updateUser(id: string, data: Partial<InsertUser & { 
+    isActive: boolean;
+    subscriptionStartedAt: Date | null;
+    planExpiresAt: Date | null;
+    isRestricted: boolean;
+    restrictionReason: string | null;
+  }>): Promise<User | undefined>;
   deleteUser(id: string): Promise<boolean>;
   getBotConfigByUserId(userId: string): Promise<BotConfig | undefined>;
   updateBotConfigByUserId(userId: string, config: Partial<InsertBotConfig>): Promise<BotConfig>;
@@ -98,7 +104,13 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(users).orderBy(desc(users.createdAt));
   }
 
-  async updateUser(id: string, data: Partial<InsertUser & { isActive: boolean }>): Promise<User | undefined> {
+  async updateUser(id: string, data: Partial<InsertUser & { 
+    isActive: boolean;
+    subscriptionStartedAt: Date | null;
+    planExpiresAt: Date | null;
+    isRestricted: boolean;
+    restrictionReason: string | null;
+  }>): Promise<User | undefined> {
     const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
     return updated;
   }
