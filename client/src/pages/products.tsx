@@ -496,6 +496,18 @@ export default function ProductsPage() {
     queryKey: ["/api/categories"],
   });
 
+  // Combine user categories with unique categories from existing products
+  const allCategories = (() => {
+    const categoryNames = new Set<string>();
+    // Add categories from user's category list
+    categories.forEach(cat => categoryNames.add(cat.name));
+    // Add categories from existing products (for legacy/sample products)
+    products?.forEach(product => {
+      if (product.category) categoryNames.add(product.category);
+    });
+    return Array.from(categoryNames).sort();
+  })();
+
   const createMutation = useMutation({
     mutationFn: async (data: InsertProduct) => {
       return apiRequest("POST", "/api/products", data);
@@ -618,9 +630,9 @@ export default function ProductsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
-                {categories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.name}>
-                    {cat.name}
+                {allCategories.map((catName) => (
+                  <SelectItem key={catName} value={catName}>
+                    {catName}
                   </SelectItem>
                 ))}
               </SelectContent>
