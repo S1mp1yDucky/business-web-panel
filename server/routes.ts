@@ -1,6 +1,9 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
 import multer from "multer";
+import path from "path";
+import fs from "fs";
 import bcrypt from "bcryptjs";
 import { storage } from "./storage";
 import { insertProductSchema, insertAdminContactSchema } from "@shared/schema";
@@ -14,7 +17,54 @@ declare module "express-session" {
   }
 }
 
-const upload = multer({ storage: multer.memoryStorage() });
+// Configure multer for local file uploads
+const uploadDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const diskStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+    cb(null, uniqueSuffix + path.extname(file.originalname));
+  },
+});
+
+const upload = multer({ 
+  storage: diskStorage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = /jpeg|jpg|png|gif|webp/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+    if (extname && mimetype) {
+      return cb(null, true);
+    }
+    cb(new Error("Only image files are allowed"));
+  },
+});
+
+const memoryUpload = multer({ storage: multer.memoryStorage() });
+
+// WebSocket clients for real-time updates
+const wsClients = new Set<WebSocket>();
+
+function broadcastBotStatus() {
+  const statusData = JSON.stringify({ type: "bot_status", data: botState });
+  wsClients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(statusData);
+    }
+  });
+}
+
+function updateBotState(updates: Partial<typeof botState>) {
+  Object.assign(botState, updates, { lastActivity: new Date().toISOString() });
+  broadcastBotStatus();
+}
 
 // Notification service (simulation - in production, use WhatsApp Business API or SMS gateway)
 async function sendNotification(phone: string, message: string): Promise<boolean> {
@@ -36,9 +86,11 @@ async function notifyAdmins(type: "error" | "report", message: string) {
   }
 }
 
-// Bot state
+// Bot state with detailed statuses
 let botState = {
-  status: "idle" as "active" | "idle" | "error",
+  status: "offline" as "online" | "offline" | "typing" | "processing" | "error" | "not_configured",
+  isEnabled: false,
+  isConfigured: false,
   lastActivity: new Date().toISOString(),
   currentAction: undefined as string | undefined,
   errorMessage: undefined as string | undefined,
@@ -46,6 +98,9 @@ let botState = {
   messagesProcessed: 0,
   activeConversations: 0,
   startTime: Date.now(),
+  todayMessages: 0,
+  responseRate: "0%",
+  avgResponseTime: "0s",
 };
 
 // OpenAI client for AI assistance
@@ -86,6 +141,33 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // Setup WebSocket server for real-time updates
+  const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+  
+  wss.on("connection", (ws) => {
+    wsClients.add(ws);
+    // Send current bot status immediately on connect
+    ws.send(JSON.stringify({ type: "bot_status", data: botState }));
+    
+    ws.on("close", () => {
+      wsClients.delete(ws);
+    });
+    
+    ws.on("error", () => {
+      wsClients.delete(ws);
+    });
+  });
+
+  // Serve uploaded files statically
+  app.use("/uploads", (req, res, next) => {
+    const filePath = path.join(uploadDir, req.path);
+    if (fs.existsSync(filePath)) {
+      res.sendFile(filePath);
+    } else {
+      res.status(404).json({ error: "File not found" });
+    }
+  });
 
   // Initialize default data on startup
   await initializeDefaultData();
@@ -351,25 +433,74 @@ export async function registerRoutes(
     res.json(botState);
   });
 
-  app.post("/api/bot/restart", async (req: Request, res: Response) => {
+  app.post("/api/bot/toggle", requireAuth, async (req: Request, res: Response) => {
     try {
-      botState = {
-        status: "idle",
-        lastActivity: new Date().toISOString(),
-        currentAction: undefined,
-        errorMessage: undefined,
-        uptime: 0,
-        messagesProcessed: 0,
-        activeConversations: 0,
-        startTime: Date.now(),
-      };
+      const { enabled } = req.body;
+      const userId = req.session.userId!;
+      
+      // Check if user has bot configured
+      const config = await storage.getBotConfigByUserId(userId);
+      const isConfigured = config?.isConfigured ?? false;
+      
+      if (enabled && !isConfigured) {
+        updateBotState({
+          status: "not_configured",
+          isEnabled: false,
+          isConfigured: false,
+          currentAction: "Bot not configured - please set up WhatsApp credentials",
+        });
+        return res.status(400).json({ 
+          error: "Please configure your WhatsApp credentials first",
+          status: "not_configured"
+        });
+      }
 
-      await storage.createBotStatusLog({
-        status: "active",
-        action: "Bot Restarted",
-        details: "Bot was manually restarted by admin",
+      const newStatus = enabled ? "online" : "offline";
+      updateBotState({
+        status: newStatus,
+        isEnabled: enabled,
+        isConfigured,
+        currentAction: enabled ? "Bot is now online and ready" : "Bot is offline",
+        errorMessage: undefined,
       });
 
+      await storage.createBotStatusLog({
+        status: newStatus,
+        action: enabled ? "Bot Enabled" : "Bot Disabled",
+        details: `Bot was ${enabled ? "enabled" : "disabled"} by user`,
+      });
+
+      broadcastBotStatus();
+      res.json({ success: true, status: newStatus, isEnabled: enabled });
+    } catch (error) {
+      console.error("Bot toggle error:", error);
+      res.status(500).json({ error: "Failed to toggle bot" });
+    }
+  });
+
+  app.post("/api/bot/restart", async (req: Request, res: Response) => {
+    try {
+      const wasEnabled = botState.isEnabled;
+      const wasConfigured = botState.isConfigured;
+      
+      updateBotState({
+        status: wasEnabled ? "online" : "offline",
+        isEnabled: wasEnabled,
+        isConfigured: wasConfigured,
+        lastActivity: new Date().toISOString(),
+        currentAction: "Bot restarted successfully",
+        errorMessage: undefined,
+        uptime: 0,
+        startTime: Date.now(),
+      });
+
+      await storage.createBotStatusLog({
+        status: "online",
+        action: "Bot Restarted",
+        details: "Bot was manually restarted",
+      });
+
+      broadcastBotStatus();
       res.json({ success: true, message: "Bot restarted successfully" });
     } catch (error) {
       console.error("Bot restart error:", error);
@@ -384,6 +515,35 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Bot logs error:", error);
       res.status(500).json({ error: "Failed to fetch bot logs" });
+    }
+  });
+
+  // ============== Image Upload Routes ==============
+  app.post("/api/upload", upload.single("image"), async (req: Request, res: Response) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No image file provided" });
+      }
+      const imageUrl = `/uploads/${req.file.filename}`;
+      res.json({ success: true, url: imageUrl, filename: req.file.filename });
+    } catch (error) {
+      console.error("Upload error:", error);
+      res.status(500).json({ error: "Failed to upload image" });
+    }
+  });
+
+  app.delete("/api/upload/:filename", async (req: Request, res: Response) => {
+    try {
+      const filePath = path.join(uploadDir, req.params.filename);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+        res.json({ success: true });
+      } else {
+        res.status(404).json({ error: "File not found" });
+      }
+    } catch (error) {
+      console.error("Delete file error:", error);
+      res.status(500).json({ error: "Failed to delete file" });
     }
   });
 

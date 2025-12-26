@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Plus,
@@ -11,6 +11,8 @@ import {
   Eye,
   X,
   ImageIcon,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -79,6 +81,9 @@ function ProductForm({
   onClose: () => void;
   isLoading: boolean;
 }) {
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [formData, setFormData] = useState<InsertProduct>({
     name: product?.name ?? "",
     category: product?.category ?? "",
@@ -93,6 +98,43 @@ function ProductForm({
 
   const [newSpec, setNewSpec] = useState({ key: "", value: "" });
   const [newTag, setNewTag] = useState("");
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast({ variant: "destructive", title: "Please select an image file" });
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast({ variant: "destructive", title: "Image must be less than 10MB" });
+      return;
+    }
+
+    setIsUploading(true);
+    const uploadData = new FormData();
+    uploadData.append("image", file);
+
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: uploadData,
+      });
+      const result = await response.json();
+      if (result.success) {
+        setFormData({ ...formData, imageUrl: result.url });
+        toast({ title: "Image uploaded successfully" });
+      } else {
+        toast({ variant: "destructive", title: result.error || "Upload failed" });
+      }
+    } catch (error) {
+      toast({ variant: "destructive", title: "Failed to upload image" });
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const handleAddSpec = () => {
     if (newSpec.key && newSpec.value) {
@@ -203,14 +245,50 @@ function ProductForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="imageUrl">Image URL</Label>
-            <Input
-              id="imageUrl"
-              value={formData.imageUrl ?? ""}
-              onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-              placeholder="https://example.com/image.jpg"
-              data-testid="input-image-url"
-            />
+            <Label htmlFor="imageUrl">Product Image</Label>
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                <Input
+                  id="imageUrl"
+                  value={formData.imageUrl ?? ""}
+                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                  placeholder="Enter URL or upload image"
+                  data-testid="input-image-url"
+                />
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleImageUpload}
+                  accept="image/*"
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploading}
+                  data-testid="button-upload-image"
+                >
+                  {isUploading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              {formData.imageUrl && (
+                <div className="relative w-full h-24 border border-border rounded-md overflow-hidden bg-muted">
+                  <img
+                    src={formData.imageUrl}
+                    alt="Product preview"
+                    className="w-full h-full object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2">

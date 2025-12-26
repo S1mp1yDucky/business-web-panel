@@ -369,12 +369,13 @@ export default function BotConfiguration() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="en">English</SelectItem>
-                        <SelectItem value="ur">Urdu (Roman)</SelectItem>
-                        <SelectItem value="both">Both (Auto-detect)</SelectItem>
+                        <SelectItem value="ur_roman">Urdu (Roman Script)</SelectItem>
+                        <SelectItem value="ur_native">Urdu (Native Script)</SelectItem>
+                        <SelectItem value="auto">Auto-detect (All Languages)</SelectItem>
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground">
-                      Urdu uses Roman/English script for readability
+                      Choose the language style for bot responses
                     </p>
                   </div>
                 </div>
