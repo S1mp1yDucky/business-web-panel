@@ -8,15 +8,41 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  role: text("role").notNull().default("user"),
+  plan: text("plan").notNull().default("free"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
+  role: true,
+  plan: true,
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Bot configuration table
+export const botConfig = pgTable("bot_config", {
+  id: serial("id").primaryKey(),
+  whatsappPhoneNumberId: text("whatsapp_phone_number_id"),
+  whatsappBusinessAccountId: text("whatsapp_business_account_id"),
+  accessToken: text("access_token"),
+  webhookVerifyToken: text("webhook_verify_token"),
+  isConfigured: boolean("is_configured").notNull().default(false),
+  lastSyncAt: timestamp("last_sync_at"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertBotConfigSchema = createInsertSchema(botConfig).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export type InsertBotConfig = z.infer<typeof insertBotConfigSchema>;
+export type BotConfig = typeof botConfig.$inferSelect;
 
 // Products table
 export const products = pgTable("products", {

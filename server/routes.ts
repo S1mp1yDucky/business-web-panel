@@ -1,9 +1,18 @@
-import type { Express, Request, Response } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import multer from "multer";
+import bcrypt from "bcryptjs";
 import { storage } from "./storage";
 import { insertProductSchema, insertAdminContactSchema } from "@shared/schema";
 import OpenAI from "openai";
+
+declare module "express-session" {
+  interface SessionData {
+    userId: string;
+    role: string;
+    plan: string;
+  }
+}
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -45,6 +54,34 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+// Authentication middleware
+function requireAuth(req: Request, res: Response, next: NextFunction) {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  next();
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  if (req.session.role !== "admin") {
+    return res.status(403).json({ error: "Admin access required" });
+  }
+  next();
+}
+
+function requirePremium(req: Request, res: Response, next: NextFunction) {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  if (req.session.plan !== "premium" && req.session.role !== "admin") {
+    return res.status(403).json({ error: "Premium plan required for bot access" });
+  }
+  next();
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -52,6 +89,195 @@ export async function registerRoutes(
 
   // Initialize default data on startup
   await initializeDefaultData();
+
+  // ============== Authentication Routes ==============
+  app.post("/api/auth/login", async (req: Request, res: Response) => {
+    try {
+      const { username, password } = req.body;
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid username or password" });
+      }
+
+      const isValid = await bcrypt.compare(password, user.password);
+      if (!isValid) {
+        return res.status(401).json({ error: "Invalid username or password" });
+      }
+
+      if (!user.isActive) {
+        return res.status(403).json({ error: "Account is disabled" });
+      }
+
+      req.session.userId = user.id;
+      req.session.role = user.role;
+      req.session.plan = user.plan;
+
+      res.json({
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        plan: user.plan,
+      });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  app.post("/api/auth/logout", (req: Request, res: Response) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Logout failed" });
+      }
+      res.json({ success: true });
+    });
+  });
+
+  app.get("/api/auth/me", async (req: Request, res: Response) => {
+    if (!req.session?.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    res.json({
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      plan: user.plan,
+    });
+  });
+
+  // ============== User Management Routes (Admin Only) ==============
+  app.get("/api/users", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const users = await storage.getAllUsers();
+      const safeUsers = users.map(({ password, ...user }) => user);
+      res.json(safeUsers);
+    } catch (error) {
+      console.error("Get users error:", error);
+      res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.post("/api/users", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const { username, password, role = "user", plan = "free" } = req.body;
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+
+      const existing = await storage.getUserByUsername(username);
+      if (existing) {
+        return res.status(409).json({ error: "Username already exists" });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+      const user = await storage.createUser({
+        username,
+        password: hashedPassword,
+        role,
+        plan,
+      });
+
+      const { password: _, ...safeUser } = user;
+      res.status(201).json(safeUser);
+    } catch (error) {
+      console.error("Create user error:", error);
+      res.status(500).json({ error: "Failed to create user" });
+    }
+  });
+
+  app.patch("/api/users/:id", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const { username, password, role, plan, isActive } = req.body;
+      
+      const updateData: Record<string, unknown> = {};
+      if (username) updateData.username = username;
+      if (role) updateData.role = role;
+      if (plan) updateData.plan = plan;
+      if (typeof isActive === "boolean") updateData.isActive = isActive;
+      if (password) {
+        updateData.password = await bcrypt.hash(password, 10);
+      }
+
+      const updated = await storage.updateUser(id, updateData as any);
+      if (!updated) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      const { password: _, ...safeUser } = updated;
+      res.json(safeUser);
+    } catch (error) {
+      console.error("Update user error:", error);
+      res.status(500).json({ error: "Failed to update user" });
+    }
+  });
+
+  app.delete("/api/users/:id", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      
+      // Prevent deleting self
+      if (id === req.session.userId) {
+        return res.status(400).json({ error: "Cannot delete your own account" });
+      }
+
+      const deleted = await storage.deleteUser(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Delete user error:", error);
+      res.status(500).json({ error: "Failed to delete user" });
+    }
+  });
+
+  // ============== Bot Configuration Routes (Admin Only) ==============
+  app.get("/api/bot-config", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const config = await storage.getBotConfig();
+      if (config) {
+        const { accessToken, ...safeConfig } = config;
+        res.json({ ...safeConfig, hasAccessToken: !!accessToken });
+      } else {
+        res.json({ isConfigured: false, hasAccessToken: false });
+      }
+    } catch (error) {
+      console.error("Get bot config error:", error);
+      res.status(500).json({ error: "Failed to fetch bot configuration" });
+    }
+  });
+
+  app.put("/api/bot-config", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const { whatsappPhoneNumberId, whatsappBusinessAccountId, accessToken, webhookVerifyToken } = req.body;
+      
+      const updateData: Record<string, unknown> = {};
+      if (whatsappPhoneNumberId) updateData.whatsappPhoneNumberId = whatsappPhoneNumberId;
+      if (whatsappBusinessAccountId) updateData.whatsappBusinessAccountId = whatsappBusinessAccountId;
+      if (accessToken) updateData.accessToken = accessToken;
+      if (webhookVerifyToken) updateData.webhookVerifyToken = webhookVerifyToken;
+      
+      updateData.isConfigured = !!(whatsappPhoneNumberId && accessToken);
+
+      const config = await storage.updateBotConfig(updateData as any);
+      const { accessToken: _, ...safeConfig } = config;
+      res.json({ ...safeConfig, hasAccessToken: !!config.accessToken });
+    } catch (error) {
+      console.error("Update bot config error:", error);
+      res.status(500).json({ error: "Failed to update bot configuration" });
+    }
+  });
 
   // ============== Dashboard Routes ==============
   app.get("/api/dashboard/stats", async (req: Request, res: Response) => {
@@ -635,6 +861,20 @@ function formatTimeAgo(dateString: string): string {
 
 async function initializeDefaultData() {
   try {
+    // Create default admin user if no users exist
+    const existingUsers = await storage.getAllUsers();
+    if (existingUsers.length === 0) {
+      console.log("Creating default admin user...");
+      const hashedPassword = await bcrypt.hash("admin123", 10);
+      await storage.createUser({
+        username: "admin",
+        password: hashedPassword,
+        role: "admin",
+        plan: "premium",
+      });
+      console.log("Default admin created: admin / admin123");
+    }
+
     // Check if products exist
     const existingProducts = await storage.getAllProducts();
     if (existingProducts.length === 0) {
