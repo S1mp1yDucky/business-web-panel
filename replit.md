@@ -102,6 +102,12 @@ A comprehensive WhatsApp Bot management panel for businesses in Pakistan. The sy
 - Top products tracking
 - Language usage breakdown
 
+### Notification Preferences
+- Customer Activity: Human agent request, order placed, order canceled
+- Inventory Alerts: Out of stock notifications
+- System Notifications: Error alerts
+- Reports: Daily, weekly, monthly report summaries
+
 ## Tech Stack
 - **Frontend**: React, Wouter, TanStack Query, Tailwind CSS, Shadcn/UI, Recharts
 - **Backend**: Express.js, Drizzle ORM, express-session, connect-pg-simple

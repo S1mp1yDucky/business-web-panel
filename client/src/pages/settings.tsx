@@ -39,6 +39,10 @@ interface BotSettings {
   notifyOnDailyReport: boolean;
   notifyOnWeeklyReport: boolean;
   notifyOnMonthlyReport: boolean;
+  notifyOnHumanHandoff: boolean;
+  notifyOnOutOfStock: boolean;
+  notifyOnOrderPlaced: boolean;
+  notifyOnOrderCanceled: boolean;
 }
 
 function SettingsSkeleton() {
@@ -79,6 +83,10 @@ export default function SettingsPage() {
     notifyOnDailyReport: true,
     notifyOnWeeklyReport: true,
     notifyOnMonthlyReport: true,
+    notifyOnHumanHandoff: true,
+    notifyOnOutOfStock: true,
+    notifyOnOrderPlaced: true,
+    notifyOnOrderCanceled: true,
   });
 
   const [newContact, setNewContact] = useState<InsertAdminContact>({
@@ -519,6 +527,63 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
+                  <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide pb-2">Customer Activity</p>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-medium">Human Agent Request</p>
+                      <p className="text-sm text-muted-foreground">
+                        Get notified when a customer wants to speak with a human agent
+                      </p>
+                    </div>
+                    <Switch
+                      checked={formData.notifyOnHumanHandoff}
+                      onCheckedChange={(v) => handleChange("notifyOnHumanHandoff", v)}
+                      data-testid="switch-notify-human-handoff"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-medium">Order Placed</p>
+                      <p className="text-sm text-muted-foreground">
+                        Get notified when a new order is placed
+                      </p>
+                    </div>
+                    <Switch
+                      checked={formData.notifyOnOrderPlaced}
+                      onCheckedChange={(v) => handleChange("notifyOnOrderPlaced", v)}
+                      data-testid="switch-notify-order-placed"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-medium">Order Canceled</p>
+                      <p className="text-sm text-muted-foreground">
+                        Get notified when an order is canceled
+                      </p>
+                    </div>
+                    <Switch
+                      checked={formData.notifyOnOrderCanceled}
+                      onCheckedChange={(v) => handleChange("notifyOnOrderCanceled", v)}
+                      data-testid="switch-notify-order-canceled"
+                    />
+                  </div>
+                  
+                  <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide pb-2 pt-4">Inventory Alerts</p>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-medium">Out of Stock Alert</p>
+                      <p className="text-sm text-muted-foreground">
+                        Get notified when a product goes out of stock
+                      </p>
+                    </div>
+                    <Switch
+                      checked={formData.notifyOnOutOfStock}
+                      onCheckedChange={(v) => handleChange("notifyOnOutOfStock", v)}
+                      data-testid="switch-notify-out-of-stock"
+                    />
+                  </div>
+                  
+                  <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide pb-2 pt-4">System Notifications</p>
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="font-medium">Error Alerts</p>
@@ -532,6 +597,8 @@ export default function SettingsPage() {
                       data-testid="switch-notify-error"
                     />
                   </div>
+                  
+                  <p className="text-sm font-medium text-muted-foreground uppercase tracking-wide pb-2 pt-4">Reports</p>
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="font-medium">Daily Reports</p>
