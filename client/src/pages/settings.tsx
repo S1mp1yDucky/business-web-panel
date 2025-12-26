@@ -371,6 +371,20 @@ export default function SettingsPage() {
                   </div>
                   <div
                     className={`flex items-center gap-2 px-4 py-2 border rounded-md cursor-pointer transition-colors ${
+                      formData.languageSupport.includes("ur_roman")
+                        ? "border-primary bg-primary/5"
+                        : "border-border"
+                    }`}
+                    onClick={() => toggleLanguage("ur_roman")}
+                  >
+                    <Globe className="h-4 w-4" />
+                    <span>Urdu (Roman)</span>
+                    {formData.languageSupport.includes("ur_roman") && (
+                      <CheckCircle className="h-4 w-4 text-primary" />
+                    )}
+                  </div>
+                  <div
+                    className={`flex items-center gap-2 px-4 py-2 border rounded-md cursor-pointer transition-colors ${
                       formData.languageSupport.includes("ur")
                         ? "border-primary bg-primary/5"
                         : "border-border"

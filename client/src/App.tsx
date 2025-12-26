@@ -152,7 +152,7 @@ function AuthenticatedApp({ user }: { user: AuthUser }) {
             </div>
           </main>
           <footer className="flex items-center justify-center gap-2 p-3 border-t border-border bg-muted/30 text-sm text-muted-foreground">
-            <span>Made by Tariq Roohi</span>
+            <span>Developed by Tariq Roohi</span>
             <span className="text-muted-foreground/50">|</span>
             <a 
               href="https://wa.me/923112068090" 

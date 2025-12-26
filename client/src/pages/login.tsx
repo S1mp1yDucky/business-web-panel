@@ -121,7 +121,7 @@ export default function Login() {
         </Card>
 
         <div className="text-center text-sm text-muted-foreground">
-          <p>Made by Tariq Roohi</p>
+          <p>Developed by Tariq Roohi</p>
           <a
             href="https://wa.me/923112068090"
             target="_blank"
